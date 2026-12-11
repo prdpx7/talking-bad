@@ -1,0 +1,50 @@
+[project]
+name = "tvvoice-teacher"
+version = "0.1.0"
+description = "Teacher TTS (Chatterbox) used on the GPU to create character speech."
+requires-python = ">=3.11,<3.12"
+dependencies = [
+    "chatterbox-tts>=0.1.4",
+    # Chatterbox's watermarker (resemble-perth) imports pkg_resources, removed in setuptools 81.
+    "setuptools<81",
+    "speechbrain>=1.0",
+    # Used by the chatterbox-finetuning toolkit (finetune.py). Its own requirements pin
+    # torch 2.6, which does not support RTX 50xx, so only these are taken from it.
+    "ffmpeg-python",
+    "librosa>=0.11",
+    "num2words",
+    "omegaconf",
+    "pandas",
+    "peft>=0.17",
+    "pyloudnorm",
+    "requests",
+    "safetensors",
+    "silero-vad>=6",
+    "tensorboard",
+    "tqdm",
+    "soundfile",
+    "torch>=2.7",
+    "torchaudio>=2.7",
+    "torchcodec",  # torchaudio.load needs it since torchaudio 2.9
+    "sherpa-onnx>=2.0.4",
+    "pypinyin>=0.55.0",
+    "sentencepiece>=0.2.3",
+    "datasets>=2.19,<3",
+    "jiwer>=4.0.0",
+    "pyarrow<17",
+]
+
+[tool.uv]
+package = false
+# chatterbox-tts pins an older torch; use the CUDA 13.2 build: newest torch, matches the 595 driver (RTX 50xx needs CUDA >= 12.8).
+override-dependencies = ["torch>=2.7", "torchaudio>=2.7"]
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu132" }
+torchaudio = { index = "pytorch-cu132" }
+torchcodec = { index = "pytorch-cu132" }
+
+[[tool.uv.index]]
+name = "pytorch-cu132"
+url = "https://download.pytorch.org/whl/cu132"
+explicit = true

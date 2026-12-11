@@ -1,0 +1,12 @@
+# Characters to extract. Copy this file to data/characters.toml and edit it.
+#
+# Each [character.<name>] table needs `anchors`: case-insensitive regular expressions
+# for lines that only this character says, such as a nickname only they use or a
+# catchphrase. A few correct anchors are enough; the voice matching does the rest.
+# Check the anchor count that label_speakers.py prints.
+
+[character.alice]
+anchors = ['\bdoctor bob\b']
+
+[character.bob]
+anchors = ['\bthis is bob speaking\b', '^\s*bob out\.?\s*$']
