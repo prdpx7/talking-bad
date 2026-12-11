@@ -1,0 +1,34 @@
+# Offline commands, used when the voice server is unreachable.
+# Format: ACTION <tab> phrase | phrase | ...
+# Actions: volume_up, volume_down, mute, unmute, vol/N (set volume), pause, play, home, open/PACKAGE.
+# tools/make_keywords.py turns this into assets/kws/keywords.txt (BPE tokens).
+volume_up	VOLUME UP | TURN IT UP | LOUDER | VOLUME BADHAO | AWAAZ BADHAO
+volume_down	VOLUME DOWN | TURN IT DOWN | QUIETER | VOLUME KAM KARO | AWAAZ KAM KARO
+mute	MUTE | MUTE THE TV
+unmute	UNMUTE | SOUND ON
+vol/0	VOLUME ZERO
+vol/10	VOLUME TEN
+vol/15	VOLUME FIFTEEN
+vol/20	VOLUME TWENTY
+vol/25	VOLUME TWENTY FIVE
+vol/30	VOLUME THIRTY
+vol/40	VOLUME FORTY
+vol/50	VOLUME FIFTY
+vol/60	VOLUME SIXTY
+vol/70	VOLUME SEVENTY
+vol/80	VOLUME EIGHTY
+vol/90	VOLUME NINETY
+vol/100	VOLUME HUNDRED | FULL VOLUME
+pause	PAUSE | STOP | RUKO
+play	PLAY | RESUME | CONTINUE | CHALAO
+home	GO HOME | HOME SCREEN
+open/com.google.android.youtube.tv	YOUTUBE
+open/com.google.android.youtube.tvmusic	YOUTUBE MUSIC
+open/com.netflix.ninja	NETFLIX
+open/com.amazon.amazonvideo.livingroom	PRIME VIDEO | AMAZON PRIME
+open/in.startv.hotstar	HOTSTAR
+open/org.jellyfin.androidtv	JELLYFIN
+open/com.sonyliv	SONY LIV
+open/com.crunchyroll.crunchyroid	CRUNCHYROLL
+open/com.apple.atve.sony.appletv	APPLE TV
+open/com.mxtech.videoplayer.television	MX PLAYER
