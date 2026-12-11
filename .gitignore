@@ -1,0 +1,31 @@
+# Generated data and downloaded models are never committed.
+/data/
+/models/
+/server/models/
+
+# Build output and environments
+android/*/build/
+.venv/
+__pycache__/
+*.pyc
+
+# Audio and video, in case any lands outside data/
+*.wav
+*.flac
+*.mkv
+*.mp4
+*.onnx
+*.ckpt
+*.safetensors
+*.apk
+
+# Third-party code cloned by setup scripts
+voice/*/third_party/
+
+# Downloaded Android libraries and on-device models
+android/*/libs/
+android/*/assets/kws/
+
+# Training caches and exported models
+unsloth_compiled_cache/
+*.gguf
