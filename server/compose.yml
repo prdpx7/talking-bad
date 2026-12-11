@@ -1,0 +1,15 @@
+# Voice server. Run `./download_models.sh` once, then `docker compose up -d --build`.
+services:
+  tv-voice:
+    build: .
+    container_name: tv-voice
+    restart: unless-stopped
+    ports:
+      - "8765:8765"
+    environment:
+      TZ: ${TZ:-UTC}
+    volumes:
+      - ./models:/models:ro
+      # adb key already authorized on the TV ("Allow USB debugging" from this machine).
+      - ${HOME}/.android/adbkey:/root/.android/adbkey:ro
+      - ${HOME}/.android/adbkey.pub:/root/.android/adbkey.pub:ro
