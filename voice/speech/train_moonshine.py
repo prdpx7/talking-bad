@@ -1,0 +1,87 @@
+"""Fine-tunes Moonshine (fast, variable-length speech-to-text) on data/speech/manifest.jsonl.
+
+Moonshine encodes only the audio that is there, so on a Pi CPU it is several times faster than
+Whisper, which always pays for a 30 s window. Full fine-tune (tiny 27M, base 61M parameters).
+Household clips of --holdout stay out of training so their score stays honest.
+
+Run (teacher environment):
+  cd voice/teacher && uv run ../speech/train_moonshine.py --model UsefulSensors/moonshine-base --out moon-base
+Output: data/speech/models/<out>/ (model + processor). Score with eval_voice.py --stt moonshine:<out>.
+"""
+
+import argparse
+import json
+import random
+from pathlib import Path
+
+import numpy as np
+import soundfile as sf
+import torch
+
+REPO = Path(__file__).resolve().parents[2]
+DATA = REPO / "data" / "speech"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--model", default="UsefulSensors/moonshine-base")
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--epochs", type=float, default=8)
+    ap.add_argument("--lr", type=float, default=5e-5)
+    ap.add_argument("--batch", type=int, default=32)
+    ap.add_argument("--holdout", default="", help="household recording to keep out of training, e.g. rec1")
+    ap.add_argument("--household-weight", type=int, default=3)
+    args = ap.parse_args()
+
+    from transformers import (AutoProcessor, MoonshineForConditionalGeneration, Seq2SeqTrainer,
+                              Seq2SeqTrainingArguments)
+
+    rows = [json.loads(x) for x in open(DATA / "manifest.jsonl")]
+    rows = [r for r in rows if r["text"].strip() and not (args.holdout and r.get("rec") == args.holdout)]
+    rows += [r for r in rows if r["source"].startswith("household")] * (args.household_weight - 1)
+    random.Random(7).shuffle(rows)
+    print(f"{len(rows)} training clips")
+
+    proc = AutoProcessor.from_pretrained(args.model)
+    model = MoonshineForConditionalGeneration.from_pretrained(args.model)
+
+    class Clips(torch.utils.data.Dataset):
+        def __len__(self):
+            return len(rows)
+
+        def __getitem__(self, i):
+            r = rows[i]
+            a, _ = sf.read(DATA / r["audio"], dtype="float32")
+            return {"audio": a[: 16000 * 15], "labels": proc.tokenizer(r["text"]).input_ids}
+
+    def collate(batch):
+        n = max(len(b["audio"]) for b in batch)
+        audio = np.zeros((len(batch), n), dtype=np.float32)
+        mask = np.zeros((len(batch), n), dtype=np.int64)
+        for i, b in enumerate(batch):
+            audio[i, : len(b["audio"])] = b["audio"]
+            mask[i, : len(b["audio"])] = 1
+        m = max(len(b["labels"]) for b in batch)
+        labels = torch.full((len(batch), m), -100, dtype=torch.long)
+        for i, b in enumerate(batch):
+            labels[i, : len(b["labels"])] = torch.tensor(b["labels"])
+        if (labels[:, 0] == model.config.decoder_start_token_id).all():
+            labels = labels[:, 1:]
+        return {"input_values": torch.tensor(audio), "attention_mask": torch.tensor(mask), "labels": labels}
+
+    trainer = Seq2SeqTrainer(
+        model=model, train_dataset=Clips(), data_collator=collate,
+        args=Seq2SeqTrainingArguments(output_dir=str(DATA / "runs" / args.out), per_device_train_batch_size=args.batch,
+                                      num_train_epochs=args.epochs, learning_rate=args.lr, warmup_ratio=0.05,
+                                      lr_scheduler_type="cosine", bf16=True, logging_steps=20, save_strategy="no",
+                                      report_to="none", remove_unused_columns=False, dataloader_num_workers=4))
+    trainer.train()
+    out = DATA / "models" / args.out
+    model.save_pretrained(out)
+    proc.save_pretrained(out)
+    (out / "base.txt").write_text(args.model)
+    print("saved", out)
+
+
+if __name__ == "__main__":
+    main()
