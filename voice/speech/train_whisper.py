@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--rank", type=int, default=32)
+    ap.add_argument("--resume", action="store_true", help="continue from the last checkpoint of this --out run")
     ap.add_argument("--holdout", default="", help="household recording to keep out of training, e.g. rec1")
     ap.add_argument("--household-weight", type=int, default=3, help="repeat household clips this many times")
     args = ap.parse_args()
@@ -78,9 +79,10 @@ def main():
         model=model, train_dataset=Clips(), data_collator=collate,
         args=Seq2SeqTrainingArguments(output_dir=str(DATA / "runs" / args.out), per_device_train_batch_size=args.batch,
                                       num_train_epochs=args.epochs, learning_rate=args.lr, warmup_ratio=0.05,
-                                      lr_scheduler_type="cosine", bf16=True, logging_steps=20, save_strategy="no",
+                                      lr_scheduler_type="cosine", bf16=True, logging_steps=20, save_strategy="steps", save_steps=500,
+                                      save_total_limit=1,
                                       report_to="none", remove_unused_columns=False, dataloader_num_workers=4))
-    trainer.train()
+    trainer.train(resume_from_checkpoint=bool(args.resume) or None)
     out = DATA / "models" / args.out
     model.save_pretrained(out)
     proc.save_pretrained(out)

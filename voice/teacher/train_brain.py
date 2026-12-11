@@ -29,6 +29,7 @@ def main():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--batch", type=int, default=16)
     ap.add_argument("--data", default="train.jsonl", help="file in data/brain")
+    ap.add_argument("--resume", action="store_true", help="continue from the last checkpoint of this --out run")
     ap.add_argument("--full", action="store_true", help="train all weights instead of LoRA (for tiny models)")
     args = ap.parse_args()
 
@@ -78,13 +79,14 @@ def main():
                        gradient_accumulation_steps=1, num_train_epochs=args.epochs, learning_rate=args.lr,
                        lr_scheduler_type="cosine", warmup_ratio=0.03, logging_steps=20, bf16=True,
                        optim="adamw_8bit", weight_decay=0.0, seed=7, report_to="none",
-                       output_dir=str(DATA / "runs" / args.out), save_strategy="no", max_length=2048,
+                       output_dir=str(DATA / "runs" / args.out), save_strategy="steps", save_steps=200,
+                       save_total_limit=1, max_length=2048,
                        dataset_num_proc=4))
     trainer = train_on_responses_only(trainer, instruction_part=instruction_part, response_part=response_part)
     labels = trainer.train_dataset[0]["labels"]
     kept = [t for t in labels if t != -100]
     print(f"trained tokens in row 0: {len(kept)} of {len(labels)}:", repr(tok.decode(kept)[:200]))
-    trainer.train()
+    trainer.train(resume_from_checkpoint=bool(args.resume) or None)
 
     out = DATA / "models" / args.out
     if args.full:
