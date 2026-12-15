@@ -13,6 +13,7 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+import commands
 import tv
 
 REPO = Path(__file__).resolve().parents[1]
@@ -63,7 +64,7 @@ TOOLS = {
     "fan": (["fan_on", "fan_off", "fan_set"], "- fan_on, fan_off, fan_set (set level to speed 1-5)"),
     "timer": (["timer_set"], "- timer_set: a timer or reminder (set level to minutes from now, query to what it is for)"),
     "media": (["request_movie"],
-              "- request_movie: download or request a movie or show for the home library (Starfish / Seerr; "
+              "- request_movie: download or request a movie or show for the home library (home media server / Seerr; "
               "set query to the title)"),
     "computer": (["pi_status", "herdr_open", "claude_start"],
                  "- pi_status (disk space, memory, health of the home server Pi), herdr_open (open the herdr "
@@ -134,6 +135,7 @@ MISHEARS = [(r"\b(?:come|calm|cum)(?= (?:kar|karo|car|core|caro|girl|career)\b)"
             (r"\b(?:harder|herder|hardware) session\b", "herdr session"),
             (r"\b(?:bapa ?se ?ja[ou]|bapas ?ja[ou]?|vapas ?ja[ou]?|bapa ?ja[ou])\b", "wapas jao"),
             (r"\bbaat (?=chamak|awaaz|tez|loud)", "bahut "), (r"\bchamak raya\b", "chamak raha"),
+            (r"\b(?:net ?fix(?:ed)?|netflex|net flix)\b", "netflix"), (r"(?<=hotstar) ko do\b", " khol do"),
             (r"\bclicker\b", "click kar"), (r"\bbadao\b", "badhao"), (r"\bnichey?\b", "neeche")]
 
 
@@ -177,6 +179,30 @@ ROOMS = ["bedroom", "living room", "kitchen", "hall", "balcony", "bathroom", "st
 OFF_WORDS = r"\b(band|bandh|off|so ja|so jao|sleep|shut|power|switch off)\b"
 
 
+# Words that are not a title: Hinglish verbs and fillers around a search ("YouTube pe X search kar").
+FILLER = set("kar karo karna kardo do de dena search dhundo dhoondo dhundho play chala chalao chalado laga lagao "
+             "lagado pe par on in me mein the a an it that this find open khol kholo please yaar bhai se ko ka ki "
+             "ke wala wali show movie video song gaana gaane".split()) - {"gaane", "gaana", "song"}
+# A chat reply must not claim an action: chat means nothing happened on the TV.
+CLAIMS = re.compile(r"\b(search(?:ing|ed)?|open(?:ing|ed)?|playing|pulling up|launch(?:ing|ed)?|turn(?:ing|ed)|"
+                    r"cranking|switch(?:ing|ed)|coming right up|here you go|done)\b", re.I)
+
+
+def heard_ratio(query: str, text: str) -> float:
+    """How well the query matches some stretch of what was heard (0-1, letters only, mishears allowed)."""
+    import difflib
+    q = re.sub(r"[^a-z0-9]", "", query.lower())
+    t = re.sub(r"[^a-z0-9]", "", text.lower())
+    if not q:
+        return 0.0
+    if q in t:
+        return 1.0
+    best = 0.0
+    for i in range(0, max(1, len(t) - len(q) // 2), 2):
+        best = max(best, difflib.SequenceMatcher(None, q, t[i:i + len(q) + 3]).ratio())
+    return best
+
+
 def check_slots(out: dict, text: str, apps: list[str]) -> dict:
     """Code checks on the LLM's choice: numbers, app and room names, and no accidental power off."""
     t = text.lower()
@@ -215,8 +241,21 @@ class Brain:
         self.tools: list[str] = cfg.get("tools", TV_TOOLS)
         self.no_rules = False  # fine-tuned brains do better without the rule shortcuts
         self.mishears = cfg.get("mishears", [])  # [[regex, replacement]], e.g. a persona name's sound-alikes
+        # Fixed commands parsed in code first (commands.py, ~0 ms); the LLM only when the parser is not sure.
+        self.fast = True
+        self.titles = {commands.key(t): t for t in cfg.get("titles", []) + cfg.get("picks", [])}
         self.compact = False   # fine-tuned small brains: compact prompt and answer (see prompt_compact)
-        self.last: str | None = None  # last persona called by name; later turns without a name go to it
+        # Compact mode on llama-server with --slot-save-path: keep the fixed prompt prefix as a saved slot and
+        # restore it before each turn. Hybrid models (LFM2, Qwen3.5) cannot roll their cache back to a shared
+        # prefix, so without this every turn re-reads the whole prompt (~2 s on a Pi 5).
+        self.prefix_cache = False
+        # A separate chat model (chat.py) writes chat replies: the brain stops as soon as it has chosen "chat".
+        self.chat_model = False
+        self.name_words = {w for p in self.personas.values() for n in p.get("names", []) for w in n.lower().split()}
+        self.recap_turns = SHARED_TURNS  # each recap turn adds ~30 prompt tokens (~0.1 s on a Pi 5)
+        self._saved_prefixes: set[str] = set()
+        self.last: str | None = None  # last persona called by name
+        self.sticky = False  # user, 2026-12-12: no name said -> the default persona, not the last one
         self.history: dict[str, list[dict]] = {}
         self.timeline: list[tuple[float, str, str, dict]] = []  # (time, persona, user text, decision)  # per persona, so one character never copies another
         self.recent: list[str] = []  # last spoken chat replies, any persona
@@ -227,15 +266,21 @@ class Brain:
     def pick_persona(self, text: str) -> tuple[str, str]:
         """Returns (persona, text without the name). The earliest persona name anywhere in the sentence
         wins ("dude, I am talking to NAME"). A name plus "default" sets the default. Without a name,
-        the last persona called by name answers."""
+        the default persona answers (or, with sticky on, the last persona called by name)."""
         t = text.lower()
         best = None  # (position, -length, name, pid)
         for name, pid in self.names:
             m = re.search(rf"\b{re.escape(name)}\b", t)
             if m and (best is None or (m.start(), -len(name)) < best[:2]):
                 best = (m.start(), -len(name), name, pid)
+        for name, pid in self.names:  # "I need to talk to NAME": NAME answers, wherever it is in the sentence
+            m = re.search(rf"\b(?:talk|speak|chat) (?:to|with) {re.escape(name)}\b|\b(?:get|give|call|switch to|pass (?:me )?to)"
+                          rf" (?:me )?{re.escape(name)}\b|\b{re.escape(name)} se baat", t)
+            if m and (best is None or best[3] != pid):
+                self.last = pid
+                return pid, text  # the whole sentence: the called character hears what was asked
         if not best:
-            return self.last or self.default, text
+            return (self.last if self.sticky and self.last else self.default), text
         name, pid = best[2], best[3]
         if re.search(r"\bdefault\b", t):
             self.default = pid
@@ -255,7 +300,7 @@ class Brain:
             "- chat: talk only, no action. Also for requests no action above can do: say you can't do that yet.\n"
             f"Installed apps: {', '.join(apps)}.\n"
             f"On screen now: {state['screen']}. Volume: {state['volume']}.\n"
-            f"{self.recap()}"
+            f"{self.recap(pid)}"
             "`say`: one short sentence in character, in English only (never Hindi words), at most 12 words, precise, "
             "no emoji. Never repeat the user's words back. "
             "If the user is frustrated, be short and helpful. If friendly, banter and be funny in character. If excited, hype. Small talk and jokes deserve wit, never a generic reply."
@@ -278,7 +323,7 @@ class Brain:
             "sentence in character, English only, at most 12 words) only for chat and web_search.\n"
             f"Persona: {p['prompt']}\n"
             f"On screen now: {state['screen']}. Volume: {state['volume']}.\n"
-            f"{self.recap()}"
+            f"{self.recap(pid)}"
         )
 
     @staticmethod
@@ -412,21 +457,55 @@ class Brain:
                 "chat_template_kwargs": {"enable_thinking": False}}
         req = urllib.request.Request(f"{self.llm}/chat/completions", data=json.dumps(body).encode(),
                                      headers={"Content-Type": "application/json"})
-        with urllib.request.urlopen(req, timeout=20) as r:
-            text = json.loads(r.read())["choices"][0]["message"]["content"]
-        return re.sub(r"[^\w\s.,!?'%-]", "", text).strip()
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                text = json.loads(r.read())["choices"][0]["message"]["content"]
+            text = re.sub(r"[^\w\s.,!?'%-]", "", text).strip()
+        except Exception as e:  # noqa: BLE001
+            log.warning("answer: %s", e)
+            text = ""
+        weak = not text or re.search(r"\b(don't know|do not know|not sure|can't find|cannot find|do not answer|"
+                                     r"don't answer|no information)\b", text, re.I)
+        if weak and results:  # the top result's own words beat a vague answer
+            snippet = re.split(r"(?<=[.!?])\s", (results[0].get("content") or "").strip())[0]
+            snippet = re.sub(r"[^\w\s.,!?'%-]", "", " ".join(snippet.split()[:25])).strip()
+            return snippet or text
+        return text
 
-    def recap(self) -> str:
+    def recap(self, pid: str | None = None) -> str:
         """Recent turns of every persona, so follow-ups like "now play the second one" have context."""
         if not self.timeline:
             return ""
         rows = []
-        for _, pid, text, d in self.timeline[-SHARED_TURNS:]:
-            who = self.personas[pid]["prompt"].split(":")[0]
+        for _, who_id, text, d in self.timeline[-self.recap_turns:]:
+            who = self.personas[who_id]["prompt"].split(":")[0]
             did = d["action"] + (f" {d['app']}" if d.get("app") else "") + (f" '{d['query']}'" if d.get("query") else "")
-            rows.append(f"- user: {text} | {who} did {did}, said: {d['say']}")
+            said = f", said: {d['say']}" if pid is None or who_id == pid else ""
+            rows.append(f"- user: {text} | {who} did {did}{said}")
         return ("Conversation so far (use it for follow-ups; speak only as yourself, never copy others' lines):\n"
                 + "\n".join(rows) + "\n")
+
+    def sanity(self, pid: str, out: dict, text: str, apps: list[str] | None = None) -> dict:
+        """Code checks that keep replies honest: no search for junk or invented titles, no chat line that
+        claims an action nothing did. When unsure, ask again rather than act."""
+        lines = self.personas[pid].get("lines", {})
+        again = (lines.get("none") or ["Didn't catch that. Say it again?"])[0]
+        if out["action"] == "search":
+            q = out.get("query") or ""
+            words = [w for w in re.findall(r"[a-z0-9]+", q.lower()) if w not in FILLER and w not in self.name_words]
+            if sum(len(w) for w in words) < 3:      # "kar", "it": the brain lost the title; try the user's words
+                skip = FILLER | self.name_words | {w for a in (apps or []) for n in self.spoken_names(a) for w in n.lower().split()}
+                rest = [w for w in re.findall(r"[A-Za-z0-9']+", text) if w.lower() not in skip]
+                if sum(len(w) for w in rest) < 3:
+                    return {**out, "action": "chat", "app": "", "query": "", "say": again}
+                out = {**out, "query": " ".join(rest)}
+                q = out["query"]
+            if heard_ratio(q, text) < 0.5:          # the brain picked a title the user never said
+                return {**out, "action": "chat", "app": "", "query": "",
+                        "say": f"How about {q}? Say play {q}."[:120]}
+        if out["action"] == "chat" and CLAIMS.search(out.get("say") or ""):
+            return {**out, "say": again}
+        return out
 
     def decide(self, pid: str, text: str, apps: list[str], state: dict) -> dict:
         now = time.time()
@@ -435,6 +514,7 @@ class Brain:
             self.history.clear()
         text = clean_text(text, self.mishears)
         out = check_slots(self._decide(pid, text, apps, state), text, apps)
+        out = self.sanity(pid, out, text, apps)
         # Spoken reply: a prepared in-character line for TV actions (never the user's words);
         # the LLM's own sentence only for chat, and only if it is plain English.
         lines = self.personas[pid].get("lines", {})
@@ -445,7 +525,8 @@ class Brain:
         if out["action"] != "chat" and key in lines:
             out["say"] = random.choice(lines[key]).format(app=out.get("app") or "it", level=out.get("level", 0),
                                                           query=out.get("query") or "that")
-        elif out["action"] == "chat" and (HINDI.search(out["say"].lower()) or not out["say"].strip()):
+        elif out["action"] == "chat" and not out.get("chat_model") and (
+                HINDI.search(out["say"].lower()) or not out["say"].strip()):
             out["say"] = random.choice(lines.get("unknown", ["Sorry, I can't do that yet."]))
         phrase = self.personas[pid].get("catchphrase")
         if phrase and phrase.lower() in out["say"].lower() and any(
@@ -456,6 +537,12 @@ class Brain:
         return out
 
     def _decide(self, pid: str, text: str, apps: list[str], state: dict) -> dict:
+        if self.fast:
+            got = commands.parse(text, {a: [n.lower() for n in self.spoken_names(a)] for a in apps}, self.titles)
+            if got:
+                if got["query"]:  # the parser lowercases: the catalogue spelling, else Title Case
+                    got["query"] = self.titles.get(commands.key(got["query"])) or got["query"].title()
+                return {**got, "say": "", "parsed": True}
         found = None if self.no_rules else self.quick_search(text, apps, state.get('screen', ''))
         if found:
             return found
@@ -489,7 +576,9 @@ class Brain:
         else:
             messages = [{"role": "system", "content": self.prompt(pid, apps, state)}, *self.examples(pid),
                         *history[-2 * HISTORY:], {"role": "user", "content": text}]
-        out = self._ask(messages, schema, 0.5)
+        out = self._ask(messages, schema, 0.2 if self.compact else 0.5)
+        if out.get("chat_model"):
+            return out
         said = out["say"].lower().strip(" .!?")
         if out["action"] == "chat" and any(said == r for r in self.recent):
             # Repeated line: ask again, hotter, with the stale lines banned.
@@ -502,7 +591,36 @@ class Brain:
         history += [{"role": "user", "content": text}, {"role": "assistant", "content": json.dumps(out)}]
         return out
 
+    def _post(self, path: str, body: dict, timeout: float = 20) -> dict:
+        base = self.llm[:-3] if self.llm.endswith("/v1") else self.llm
+        req = urllib.request.Request(base + path, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read() or b"{}")
+
+    def _restore_prefix(self, messages: list[dict]) -> None:
+        """Loads the saved cache of the prompt's fixed part (everything before "Persona:") into slot 0,
+        saving it first if this prefix is new. Any failure just means a slower turn."""
+        try:
+            prompt = self._post("/apply-template", {"messages": messages})["prompt"]
+            cut = prompt.find("Persona: ")
+            if cut < 0:
+                return
+            prefix = prompt[:cut]
+            import hashlib
+            name = "prefix-" + hashlib.sha1(prefix.encode()).hexdigest()[:16] + ".bin"
+            if name not in self._saved_prefixes:
+                self._post("/completion", {"prompt": prefix, "n_predict": 0, "cache_prompt": True}, timeout=60)
+                self._post("/slots/0?action=save", {"filename": name})
+                self._saved_prefixes.add(name)
+            self._post("/slots/0?action=restore", {"filename": name})
+        except Exception as e:  # noqa: BLE001
+            log.warning("prefix cache: %s", e)
+
     def _ask(self, messages: list[dict], schema: dict, temperature: float) -> dict:
+        if self.prefix_cache and self.compact:
+            self._restore_prefix(messages)
+        if self.chat_model and self.compact:
+            return self._ask_until_chat(messages, schema, temperature)
         body = {
             "model": "brain", "messages": messages, "temperature": temperature, "max_tokens": 120,
             "response_format": {"type": "json_schema", "json_schema": {"name": "turn", "schema": schema}},
@@ -517,9 +635,42 @@ class Brain:
         out["say"] = re.sub(r"[^\w\s.,!?'-]", "", out["say"] or "").strip() or "Done."
         return out
 
+    def _ask_until_chat(self, messages: list[dict], schema: dict, temperature: float) -> dict:
+        """Streams the brain's answer and hangs up once it reads {"action": "chat": the chat model writes the
+        reply, so the brain's own line (~20 tokens, ~0.5 s on a Pi 5) is never generated. Other actions are read
+        to the end of the same stream (a second request would re-read the whole prompt on a hybrid model)."""
+        body = {
+            "model": "brain", "messages": messages, "temperature": temperature, "max_tokens": 120, "stream": True,
+            "response_format": {"type": "json_schema", "json_schema": {"name": "turn", "schema": schema}},
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        req = urllib.request.Request(f"{self.llm}/chat/completions", data=json.dumps(body).encode(),
+                                     headers={"Content-Type": "application/json"})
+        text = ""
+        with urllib.request.urlopen(req, timeout=20) as r:
+            for raw in r:
+                line = raw.decode("utf-8", "replace").strip()
+                if not line.startswith("data:") or line == "data: [DONE]":
+                    continue
+                try:
+                    text += json.loads(line[5:])["choices"][0]["delta"].get("content") or ""
+                except (ValueError, KeyError, IndexError):
+                    continue
+                if re.match(r'\s*\{\s*"action"\s*:\s*"chat"', text):
+                    return {"action": "chat", "app": "", "level": 0, "query": "", "say": "", "chat_model": True}
+        out = {"app": "", "level": 0, "query": "", "say": "", **json.loads(text)}
+        out["say"] = re.sub(r"[^\w\s.,!?'-]", "", out["say"] or "").strip() or "Done."
+        return out
+
 
 # Apps whose search page opens from a link; the rest are searched by finding their Search button.
-SEARCH_LINKS = {"JioHotstar": "https://www.hotstar.com/in/explore?search_query={q}"}
+# Search pages that open straight from a link (checked on a Google TV, 2026-12-12). Apps drawing their own UI
+# (Netflix, Prime) expose no Search button to accessibility, so a link is the only way in.
+SEARCH_LINKS = {"JioHotstar": "https://www.hotstar.com/in/explore?search_query={q}",
+                "Netflix": "nflx://www.netflix.com/search?q={q}",
+                "Prime Video": "https://app.primevideo.com/search?phrase={q}",
+                "Sony LIV": "https://www.sonyliv.com/search?q={q}"}
+TYPE_AFTER_LINK = {"JioHotstar"}  # its link opens the search page without filling the box
 
 
 def web_search(base: str, query: str) -> list[dict]:
@@ -617,6 +768,8 @@ NOISE_TEXT = {"thank you", "thanks for watching", "you", "bye", "okay", "thank y
 
 
 def is_noise(text: str) -> bool:
+    # Sound tags such as "(keyboard clicking)" or "[MUSIC]" are what Whisper writes for non-speech.
+    text = re.sub(r"\([^)]*\)|\[[^\]]*\]|\*[^*]*\*|♪", " ", text)
     return re.sub(r"[^a-z ]", "", text.lower()).strip() in NOISE_TEXT or not text.strip(" .!?")
 
 
@@ -647,8 +800,8 @@ def plan_actions(d: dict, apps: dict[str, str]) -> list[dict]:
             return [{"type": "open_url", "package": "com.google.android.youtube.tv",
                      "url": "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)}]
         if app in SEARCH_LINKS and pkg:
-            return [{"type": "open_url", "package": pkg, "url": SEARCH_LINKS[app].format(q=urllib.parse.quote(q))},
-                    {"type": "type_text", "text": q, "package": pkg}]
+            link = [{"type": "open_url", "package": pkg, "url": SEARCH_LINKS[app].format(q=urllib.parse.quote(q))}]
+            return link + ([{"type": "type_text", "text": q, "package": pkg}] if app in TYPE_AFTER_LINK else [])
         if pkg:
             return [{"type": "open_app", "package": pkg}, {"type": "click_text", "text": "Search", "package": pkg},
                     {"type": "type_text", "text": q, "package": pkg}]
