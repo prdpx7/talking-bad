@@ -53,3 +53,21 @@ Household clips are weighted up. Data stays local; no recordings are published.
 
 Corpus building (household and FLEURS done; synthetic and Parler voices running). Moonshine base
 and tiny, then Whisper, train next.
+
+## Moonshine fine-tune results (2026-12-12)
+
+Two training bugs made the first runs worse than the base model; both are fixed in `train_moonshine.py`:
+- Labels had no end token (the tokenizer adds none), so the model never learned to stop.
+- transformers 5.2 Moonshine shifts labels into decoder inputs and then uses a causal-LM loss that shifts
+  them again, so the model learned to skip a token. The trainer now computes the seq2seq loss itself.
+
+Word error rate, held-out speakers (corpus of 4860 clips, first speaker's recording held out):
+
+| model | speaker 1 (24) | speaker 2 (7) |
+|---|---|---|
+| Moonshine base, not tuned | 63.7% | 63.9% |
+| Moonshine base, fine-tuned | 40.0% | 27.8% |
+| Moonshine tiny, fine-tuned | 54.1% | 33.3% |
+| Whisper large-v3-turbo + prompt | 36.3% | 27.8% |
+
+Export for CPU: `voice/speech/export_moonshine.py` (encoder without the mask, decoder without KV cache).

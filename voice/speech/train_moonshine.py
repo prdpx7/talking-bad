@@ -53,7 +53,8 @@ def main():
         def __getitem__(self, i):
             r = rows[i]
             a, _ = sf.read(DATA / r["audio"], dtype="float32")
-            return {"audio": a[: 16000 * 15], "labels": proc.tokenizer(r["text"]).input_ids}
+            # the tokenizer adds no end token: without it the model never learns to stop and repeats words
+            return {"audio": a[: 16000 * 15], "labels": proc.tokenizer(r["text"]).input_ids + [model.config.eos_token_id]}
 
     def collate(batch):
         n = max(len(b["audio"]) for b in batch)
@@ -70,7 +71,22 @@ def main():
             labels = labels[:, 1:]
         return {"input_values": torch.tensor(audio), "attention_mask": torch.tensor(mask), "labels": labels}
 
-    trainer = Seq2SeqTrainer(
+    class Trainer(Seq2SeqTrainer):
+        # transformers 5.x Moonshine shifts labels into decoder inputs and then uses a causal-LM loss that shifts
+        # them a second time, so the model learns to skip a token. Compute the plain seq2seq loss here instead.
+        def compute_loss(self, model, inputs, return_outputs=False, **kw):
+            labels = inputs.pop("labels")
+            start = torch.full_like(labels[:, :1], model.config.decoder_start_token_id)
+            dec = torch.cat([start, labels[:, :-1]], dim=1).masked_fill(after_padding(labels), model.config.pad_token_id)
+            out = model(**inputs, decoder_input_ids=dec)
+            loss = torch.nn.functional.cross_entropy(out.logits.float().flatten(0, 1), labels.flatten(), ignore_index=-100)
+            return (loss, out) if return_outputs else loss
+
+    def after_padding(labels):
+        prev = torch.cat([torch.zeros_like(labels[:, :1]), labels[:, :-1]], dim=1)
+        return prev == -100
+
+    trainer = Trainer(
         model=model, train_dataset=Clips(), data_collator=collate,
         args=Seq2SeqTrainingArguments(output_dir=str(DATA / "runs" / args.out), per_device_train_batch_size=args.batch,
                                       num_train_epochs=args.epochs, learning_rate=args.lr, warmup_ratio=0.05,
