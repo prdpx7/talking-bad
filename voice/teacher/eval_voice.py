@@ -88,6 +88,14 @@ def moonshine(name: str):
     return stt
 
 
+def moonshine_onnx(name: str, int8: bool):
+    """The Pi's speech-to-text: an ONNX export in data/speech/onnx/<name> run by server/moonshine_onnx.py."""
+    import sys
+    sys.path.insert(0, str(ls.REPO / "server"))
+    from moonshine_onnx import Moonshine
+    return Moonshine(str(ls.REPO / "data" / "speech" / "onnx" / name), int8=int8)
+
+
 def llama_audio(url: str, hint: bool = False):
     """A llama-server model with audio input (for example Gemma 4 E2B with its mmproj), asked for a transcript."""
     import base64
@@ -121,6 +129,8 @@ STT_METHODS = {
     "whisper-lora": lambda arg: whisper("en", False, arg),    # whisper-lora:<adapter name>
     "whisper-lora-hint": lambda arg: whisper("en", True, arg),
     "moonshine": lambda arg: moonshine(arg or "UsefulSensors/moonshine-base"),  # moonshine:<fine-tune or id>
+    "moonshine-onnx": lambda arg: moonshine_onnx(arg, True),     # moonshine-onnx:<export name>, int8 (the Pi path)
+    "moonshine-onnx-fp32": lambda arg: moonshine_onnx(arg, False),
     "llama-audio": lambda arg: llama_audio(arg),               # llama-audio:http://127.0.0.1:8803/v1
     "llama-audio-hint": lambda arg: llama_audio(arg, True),
 }
