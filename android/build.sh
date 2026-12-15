@@ -12,8 +12,8 @@ JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar
 rm -rf build && mkdir -p build/classes build/gen build/dex
 "$BT/aapt2" compile --dir res -o build/res.zip
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml --java build/gen -o build/unsigned.apk build/res.zip
-javac --release 11 -nowarn -Xlint:-options -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java') 2>&1 \
-    | grep -v -E '^Note: |^warning: \[options\]|^1 warning$' || true
+javac --release 11 -nowarn -Xlint:-options -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java') \
+    > build/javac.log 2>&1 || { grep -v -E '^Note: |^warning: \[options\]|^1 warning$' build/javac.log; exit 1; }
 "$BT/d8" --min-api 31 --lib "$JAR" --output build/dex $(find build/classes -name '*.class')
 cp build/unsigned.apk build/tmp.apk && (cd build/dex && zip -q ../tmp.apk classes.dex)
 "$BT/zipalign" -f 4 build/tmp.apk build/aligned.apk

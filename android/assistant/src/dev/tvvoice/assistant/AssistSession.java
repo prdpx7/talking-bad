@@ -1,6 +1,7 @@
 package dev.tvvoice.assistant;
 
 import android.content.Context;
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -16,6 +17,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.service.voice.VoiceInteractionSession;
+import android.util.Base64;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -23,25 +25,28 @@ import android.view.Window;
 import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.TextView;
+import java.io.BufferedReader;
 import java.io.ByteArrayOutputStream;
+import java.io.InputStreamReader;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.net.URLDecoder;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
+import org.json.JSONArray;
+import org.json.JSONObject;
 
 /**
- * One voice turn: record the remote mic until the user stops talking, stream it to the server,
- * then play back the WAV reply.
+ * One voice turn: record the remote mic until the user stops talking, streaming it to the server
+ * (POST /v2/voice with the TV state) while recording; then run the returned actions and play the voice.
  */
 public class AssistSession extends VoiceInteractionSession {
     private static final int FRAME = 320;            // 20 ms at 16 kHz
     private static final int SPEECH_RMS = 350;       // frame RMS that counts as speech
-    private static final int END_SILENCE_MS = 800;   // silence after speech that ends the turn
+    private static final int END_SILENCE_MS = 700;   // quiet after speech that ends the turn
     private static final int NO_SPEECH_MS = 5000;    // give up if nobody speaks
-    private static final int MAX_MS = 10000;
+    private static final int MAX_MS = 8000;          // commands are short; a long take is noise
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private TextView status;
@@ -78,27 +83,26 @@ public class AssistSession extends VoiceInteractionSession {
         return root;
     }
 
+    private volatile int reshows;
+    private volatile String lastStatus = "Listening…";
+
     @Override public void onShow(Bundle args, int flags) {
         super.onShow(args, flags);
+        if (Config.useGoogle(getContext()) && handToGoogle()) return;
         active = true;
-        String event = args == null ? null : args.getString("event");
-        Log.i(Config.TAG, "session shown, event=" + event);
+        Thread running = turnThread;
+        if (args != null && args.getBoolean("reshow") && running != null && running.isAlive()) {
+            Log.i(Config.TAG, "pill shown again, turn continues");
+            show(lastStatus);
+            return;
+        }
+        reshows = 0;
+        shownAt = System.currentTimeMillis();
+        Log.i(Config.TAG, "session shown");
         AudioRecord old = recording;
         if (old != null) try { old.stop(); } catch (Exception ignored) { }
-        Runnable job;
-        if ("wake".equals(event)) {
-            show("Listening…");
-            job = () -> finishSoon(15000);  // hidden earlier by the reply
-        } else if ("reply".equals(event)) {
-            String heard = args.getString("heard", ""), say = args.getString("say", ""), audio = args.getString("audio", "");
-            show("“" + heard + "”\n" + say);
-            job = () -> playReply(audio);
-        } else if (event != null) {
-            job = () -> finishSoon(0);
-        } else {
-            show("Listening…");
-            job = this::turn;
-        }
+        show("Listening…");
+        Runnable job = this::turn;
         Thread t = new Thread(job, "voice-turn");
         turnThread = t;
         t.start();
@@ -113,35 +117,56 @@ public class AssistSession extends VoiceInteractionSession {
         }, 25000);
     }
 
+    /** Google mode: open Google's assistant the way the mic button would, and get out of the way. This app keeps
+     *  the assistant role, so switching back is only a setting (ConfigActivity), no system change. */
+    private boolean handToGoogle() {
+        Intent i = new Intent(Intent.ACTION_ASSIST).setPackage(Config.GOOGLE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (i.resolveActivity(getContext().getPackageManager()) == null) {
+            Log.w(Config.TAG, "Google assistant mode, but " + Config.GOOGLE + " is disabled or missing: using TV Voice");
+            return false;
+        }
+        try {
+            startAssistantActivity(i);
+            Log.i(Config.TAG, "mic handed to Google assistant");
+        } catch (RuntimeException e) {
+            Log.w(Config.TAG, "Google assistant did not start: " + e + ", using TV Voice");
+            return false;
+        }
+        hide();
+        return true;
+    }
+
+    private volatile long shownAt;
+
     @Override public void onHide() {
-        active = false;
-        AudioRecord r = recording;
-        if (r != null) try { r.stop(); } catch (Exception ignored) { }
+        long age = System.currentTimeMillis() - shownAt;
+        Log.i(Config.TAG, "session hidden after " + age + "ms");
+        // The TV hides the pill a few ms after some presses (the system, not us). The turn keeps listening;
+        // show the pill again so the user sees it is listening and does not press again.
+        Thread t = turnThread;
+        if (age < 2000 && t != null && t.isAlive() && reshows < 2 && AssistInteractionService.instance != null) {
+            reshows++;
+            Bundle b = new Bundle();
+            b.putBoolean("reshow", true);
+            main.postDelayed(() -> {
+                AssistInteractionService s = AssistInteractionService.instance;
+                if (s != null && turnThread == t) s.showSession(b, 0);
+            }, 30);
+        }
         super.onHide();
     }
 
-    private boolean current() { return active && Thread.currentThread() == turnThread; }
+    private boolean current() { return Thread.currentThread() == turnThread; }
 
     private void setStatus(String s) {
         if (Thread.currentThread() != turnThread) return;
         show(s);
     }
 
-    private void show(String s) { main.post(() -> { if (status != null) status.setText(s); }); }
-
-    /** Plays a hands-free reply fetched from the server, then hides. */
-    private void playReply(String audio) {
-        AssistInteractionService.busy = true;
-        try {
-            HttpURLConnection c = (HttpURLConnection) new URL(Config.server(getContext()) + "/audio/" + audio).openConnection();
-            c.setConnectTimeout(3000);
-            play(readAll(c.getInputStream()));
-        } catch (Throwable t) {
-            Log.e(Config.TAG, "reply playback failed", t);
-        } finally {
-            AssistInteractionService.busy = false;
-        }
-        finishSoon(800);
+    private void show(String s) {
+        lastStatus = s;
+        main.post(() -> { if (status != null) status.setText(s); });
     }
 
     private void finishSoon(long ms) {
@@ -149,57 +174,197 @@ public class AssistSession extends VoiceInteractionSession {
         main.postDelayed(() -> { if (t == turnThread) hide(); }, ms);
     }
 
+    private AudioFocusRequest listenFocus;
+
+    /** Like other assistants: pause or duck what the TV plays while listening, so the remote mic hears the user. */
+    private void quietTv(boolean on) {
+        AudioManager am = getContext().getSystemService(AudioManager.class);
+        if (on) {
+            listenFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
+                    .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
+            am.requestAudioFocus(listenFocus);
+        } else if (listenFocus != null) {
+            am.abandonAudioFocusRequest(listenFocus);
+            listenFocus = null;
+        }
+    }
+
     private void turn() {
-        AssistInteractionService.busy = true;  // the built-in mic stream pauses during a button turn
-        try { buttonTurn(); } finally { AssistInteractionService.busy = false; }
+        quietTv(true);
+        try { buttonTurn(); } finally { quietTv(false); }
     }
 
     private void buttonTurn() {
         long t0 = System.currentTimeMillis();
         if (Config.server(getContext()).isEmpty()) {
-            setStatus("Voice server not set. Run: tools/tv-assistant.sh server http://HOST:8765");
-            finishSoon(4000);
+            fail("Voice server not set. Run: tools/tv-assistant.sh server http://HOST:8765", R.raw.not_set);
+            return;
+        }
+        HttpURLConnection conn;
+        Tee tee;
+        try {
+            // Connecting first doubles as the health check: if the server is down, say so before the user talks.
+            conn = open(true);
+            tee = new Tee(conn.getOutputStream());
+        } catch (Exception e) {
+            Log.e(Config.TAG, "server unreachable", e);
+            fail("Voice server is offline. Check the Pi.", R.raw.offline);
             return;
         }
         try {
-            HttpURLConnection conn = (HttpURLConnection) new URL(Config.server(getContext()) + "/voice").openConnection();
-            conn.setDoOutput(true);
-            conn.setRequestMethod("POST");
-            conn.setChunkedStreamingMode(FRAME * 2 * 5);
-            conn.setRequestProperty("Content-Type", "audio/L16; rate=16000; channels=1");
-            conn.setConnectTimeout(3000);
-            conn.setReadTimeout(30000);
             boolean spoke;
-            Log.i(Config.TAG, "connecting to server");
-            try (OutputStream out = conn.getOutputStream()) {
-                Log.i(Config.TAG, "connected, recording");
-                spoke = record(out);
+            Log.i(Config.TAG, "connected, recording");
+            try { spoke = record(tee); } finally { tee.close(); }
+            if (!current()) {  // a newer press took over: drop this one silently
+                conn.disconnect();
+                Log.i(Config.TAG, "turn replaced by a newer press");
+                return;
             }
             long tRec = System.currentTimeMillis();
             if (!spoke) {
                 conn.disconnect();
                 setStatus("Didn't hear anything");
+                say(R.raw.no_speech);
                 finishSoon(1500);
                 return;
             }
             setStatus("Thinking…");
-            int code = conn.getResponseCode();
-            if (code != 200) throw new IllegalStateException("server returned " + code);
-            String heard = header(conn, "X-Transcript"), reply = header(conn, "X-Reply");
-            byte[] wav = readAll(conn.getInputStream());
+            Reply rep;
+            try {
+                rep = response(conn);
+            } catch (java.net.SocketTimeoutException e) {
+                throw e;  // a slow server would only be slower the second time
+            } catch (java.io.IOException e) {
+                // Dropped connection (server restarting, Wi-Fi blip): send the buffered audio once more.
+                Log.w(Config.TAG, "reply failed (" + e + "), retrying once");
+                HttpURLConnection again = open(false);
+                byte[] pcm = tee.buffer.toByteArray();
+                again.setFixedLengthStreamingMode(pcm.length);
+                try (OutputStream o = again.getOutputStream()) { o.write(pcm); }
+                rep = response(again);
+            }
+            JSONObject r = rep.first;
             long tResp = System.currentTimeMillis();
-            Log.i(Config.TAG, "heard='" + heard + "' reply='" + reply + "' record=" + (tRec - t0) + "ms server=" + (tResp - tRec) + "ms");
-            setStatus("“" + heard + "”\n" + reply);
-            play(wav);
-            finishSoon(800);
-        } catch (java.net.ConnectException | java.net.SocketTimeoutException | java.net.UnknownHostException t) {
-            Log.e(Config.TAG, "server unreachable", t);
-            setStatus("Voice server unreachable");
-            finishSoon(2500);
+            String heard = r.optString("heard");
+            JSONObject voice = r.optJSONObject("voice");
+            String say0 = voice == null ? "" : voice.optString("text");
+            Log.i(Config.TAG, "heard='" + heard + "' say='" + say0 + "' actions=" + r.optJSONArray("actions")
+                    + " record=" + (tRec - t0) + "ms server=" + (tResp - tRec) + "ms timing=" + r.optJSONObject("timing"));
+            String shown = (heard.isEmpty() ? "" : "“" + heard + "”\n") + say0;
+            setStatus(shown);
+            // Actions first, on their own thread (typing waits for the app to open); the voice plays meanwhile.
+            JSONArray actions = r.optJSONArray("actions");
+            Thread acts = null;
+            if (actions != null && actions.length() > 0) {
+                Context ctx = getContext().getApplicationContext();
+                Thread me = Thread.currentThread();
+                acts = new Thread(() -> {
+                    int failed = Actions.run(ctx, actions);
+                    if (failed > 0 && me == turnThread) {
+                        show(shown + "\nCouldn't do that on this screen.");
+                        say(R.raw.cant_here);
+                    }
+                }, "actions");
+                acts.start();
+            }
+            if (voice != null && !voice.optString("audio").isEmpty()) {
+                byte[] wav = Base64.decode(voice.getString("audio"), Base64.DEFAULT);
+                synchronized (speaking) { play(wav); }  // one voice at a time
+            }
+            // Streamed replies: each further sentence arrives as its own line while the last one plays.
+            String line;
+            StringBuilder said = new StringBuilder(shown);
+            while ((line = rep.rest.readLine()) != null) {
+                if (line.trim().isEmpty()) continue;
+                JSONObject v = new JSONObject(line).optJSONObject("voice");
+                if (v == null) continue;
+                said.append(' ').append(v.optString("text"));
+                setStatus(said.toString());
+                byte[] w = Base64.decode(v.optString("audio"), Base64.DEFAULT);
+                synchronized (speaking) { play(w); }
+            }
+            rep.rest.close();
+            if (acts != null) acts.join(7000);
+            finishSoon(1200);
+        } catch (java.net.SocketTimeoutException t) {
+            Log.e(Config.TAG, "server too slow", t);
+            fail("Voice server is too slow right now. Try again.", R.raw.slow);
+        } catch (MicException t) {
+            Log.e(Config.TAG, "mic failed", t);
+            fail("Mic not ready, press again", R.raw.mic);
         } catch (Throwable t) {
             Log.e(Config.TAG, "turn failed", t);
-            setStatus(t instanceof MicException ? "Mic not ready, press again" : "Something went wrong");
-            finishSoon(2500);
+            fail("Couldn't reach the voice server. Try again.", R.raw.unreachable);
+        }
+    }
+
+    private HttpURLConnection open(boolean chunked) throws Exception {
+        HttpURLConnection conn = (HttpURLConnection) new URL(Config.server(getContext()) + "/v2/voice").openConnection();
+        conn.setDoOutput(true);
+        conn.setRequestMethod("POST");
+        if (chunked) conn.setChunkedStreamingMode(FRAME * 2 * 5);
+        conn.setRequestProperty("Content-Type", "audio/L16; rate=16000; channels=1");
+        conn.setRequestProperty("X-TV-State", Actions.state(getContext()));
+        conn.setRequestProperty("X-Stream", "1");  // chat replies come one sentence per line
+        conn.setConnectTimeout(1500);
+        conn.setReadTimeout(8000);
+        return conn;
+    }
+
+    /** The server's reply: the first JSON line now, any further lines (more sentences) from {@code rest}. */
+    private static final class Reply {
+        final JSONObject first;
+        final BufferedReader rest;
+        Reply(JSONObject first, BufferedReader rest) { this.first = first; this.rest = rest; }
+    }
+
+    private static Reply response(HttpURLConnection conn) throws Exception {
+        int code = conn.getResponseCode();
+        if (code != 200) throw new java.io.IOException("server returned " + code);
+        BufferedReader in = new BufferedReader(new InputStreamReader(conn.getInputStream(), "UTF-8"), 1 << 16);
+        String line = in.readLine();
+        if (line == null) throw new java.io.IOException("empty reply");
+        return new Reply(new JSONObject(line), in);
+    }
+
+    /** Shows the problem and says it in the default character's voice (clips built into the app), then hides. */
+    private void fail(String msg, int clip) {
+        setStatus(msg);
+        say(clip);
+        finishSoon(3000);
+    }
+
+    private final Object speaking = new Object();
+
+    /** Plays one of the app's own lines (res/raw, rendered in the default character's cloned voice). */
+    private void say(int clip) {
+        try (InputStream in = getContext().getResources().openRawResource(clip)) {
+            byte[] wav = readAll(in);
+            synchronized (speaking) { play(wav); }
+        } catch (Exception e) {
+            Log.w(Config.TAG, "app line: " + e);
+        }
+    }
+
+    /** Sends audio to the server while keeping a copy for one retry; a broken upload keeps recording into the copy. */
+    private static final class Tee extends OutputStream {
+        final ByteArrayOutputStream buffer = new ByteArrayOutputStream(Config.RATE * 2 * 6);
+        private final OutputStream out;
+        private boolean broken;
+
+        Tee(OutputStream out) { this.out = out; }
+
+        @Override public void write(int b) throws java.io.IOException { write(new byte[]{(byte) b}, 0, 1); }
+
+        @Override public void write(byte[] b, int off, int len) {
+            buffer.write(b, off, len);
+            if (broken) return;
+            try { out.write(b, off, len); } catch (java.io.IOException e) { broken = true; }
+        }
+
+        @Override public void close() {
+            try { out.close(); } catch (java.io.IOException ignored) { }
         }
     }
 
@@ -228,6 +393,7 @@ public class AssistSession extends VoiceInteractionSession {
                 byte[] buf = new byte[FRAME * 2];
                 ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
                 int ms = 0, silentMs = 0, zeroMs = 0;
+                double floor = -1;
                 boolean spoke = false, sent = false, failed = false;
                 read:
                 while (current() && ms < MAX_MS) {
@@ -255,7 +421,13 @@ public class AssistSession extends VoiceInteractionSession {
                     sent = true;
                     out.write(buf);
                     double rms = Math.sqrt(sum / FRAME);
-                    if (rms > SPEECH_RMS) { spoke = true; silentMs = 0; } else silentMs += 20;
+                    // Speech is judged against the room's own level (TV sound, fans), not a fixed number:
+                    // the floor follows the quietest recent frames, speech is well above it.
+                    floor = floor < 0 ? rms : (rms < floor ? 0.7 * floor + 0.3 * rms : 0.995 * floor + 0.005 * rms);
+                    double speech = Math.max(SPEECH_RMS, floor * 2.5);
+                    double quiet = Math.max(SPEECH_RMS * 0.8, floor * 1.6);
+                    if (rms > speech) { spoke = true; silentMs = 0; }
+                    else if (rms < quiet || spoke) silentMs += 20;
                     if (spoke && silentMs >= END_SILENCE_MS) break;
                     if (!spoke && ms >= NO_SPEECH_MS) break;
                 }
@@ -309,11 +481,6 @@ public class AssistSession extends VoiceInteractionSession {
         Thread.sleep(pcmLen * 1000L / (rate * 2L * channels) + 150);
         track.release();
         am.abandonAudioFocusRequest(focus);
-    }
-
-    private static String header(HttpURLConnection c, String name) throws Exception {
-        String v = c.getHeaderField(name);
-        return v == null ? "" : URLDecoder.decode(v, "UTF-8");
     }
 
     private static byte[] readAll(InputStream in) throws Exception {

@@ -3,12 +3,19 @@
     <uses-sdk android:minSdkVersion="31" android:targetSdkVersion="31" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries><intent><action android:name="android.intent.action.MAIN" /></intent></queries>
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <application android:label="TV Voice" android:usesCleartextTraffic="true">
-        <!-- Sets the server URL. Use tools/tv-assistant.sh server URL. -->
+    <application android:label="TV Voice" android:banner="@drawable/banner" android:icon="@drawable/icon" android:usesCleartextTraffic="true">
+        <!-- Settings on the TV (Apps row): mic button TV Voice or Google, system assistant picker.
+             Also takes the server URL from tools/tv-assistant.sh server URL. -->
         <activity android:name=".ConfigActivity" android:exported="true"
-            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
         <service android:name=".AssistInteractionService" android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">
             <meta-data android:name="android.voice_interaction" android:resource="@xml/interaction_service" />
@@ -16,6 +23,11 @@
         </service>
         <service android:name=".AssistSessionService" android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION" />
+        <service android:name=".AccessService" android:exported="false"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter><action android:name="android.accessibilityservice.AccessibilityService" /></intent-filter>
+            <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility_service" />
+        </service>
         <service android:name=".StubRecognitionService" android:exported="true">
             <intent-filter><action android:name="android.speech.RecognitionService" /></intent-filter>
             <meta-data android:name="android.speech" android:resource="@xml/recognition_service" />

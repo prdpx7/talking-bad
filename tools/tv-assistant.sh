@@ -31,8 +31,15 @@ katniss_mic() {
 case "$1" in
 install)
     android/build.sh assistant
+    was=$(get voice_interaction_service)
     adb install -r android/assistant/build/assistant.apk
     adb shell pm grant $PKG android.permission.RECORD_AUDIO
+    # Updating the app makes Android clear the assistant settings: put ours back if it was set.
+    if echo "$was" | grep -q "^$PKG/"; then
+        put voice_interaction_service "$was"
+        put assistant "$was"
+        adb shell cmd role add-role-holder android.app.role.ASSISTANT $PKG 0 </dev/null
+    fi
     ;;
 server)
     [ -n "$2" ] || { echo "usage: $0 server http://HOST:8765" >&2; exit 1; }
@@ -46,17 +53,29 @@ enable)
         echo "saved current settings to $SAVED"
     fi
     # Google's assistant keeps an "Ok Google" listener on the built-in mic even when it is not the
-    # assistant. That stalls the remote-mic recording, so disable it (undone by restore). Disabling it
-    # clears the assistant settings, so do it before setting ours. Keep the app's hands-free mode off.
-    katniss_mic ignore
-    adb shell pm disable-user --user 0 $KATNISS </dev/null
+    # assistant; that stalls the remote-mic recording. Block only its hotword: the app stays on, so the
+    # TV Voice settings screen can hand the mic button to Google (undone by restore).
+    adb shell pm enable $KATNISS </dev/null
+    adb shell cmd appops set $KATNISS RECORD_AUDIO allow </dev/null
+    adb shell cmd appops set $KATNISS RECORD_AUDIO_HOTWORD ignore </dev/null
+    adb shell am force-stop $KATNISS </dev/null
     put voice_interaction_service $PKG/.AssistInteractionService
     put assistant $PKG/.AssistInteractionService
+    # Android 12 re-applies the assistant from the ASSISTANT role at boot: without the role the settings
+    # above are wiped on every restart.
+    adb shell cmd role add-role-holder android.app.role.ASSISTANT $PKG 0 </dev/null
     put voice_recognition_service $PKG/.StubRecognitionService
+    # Accessibility service for back, focus moves, select and typing (keeps any services already on).
+    ACC=$PKG/.AccessService
+    cur=$(get enabled_accessibility_services)
+    case "$cur" in *"$ACC"*) ;; ""|null) put enabled_accessibility_services "$ACC" ;; *) put enabled_accessibility_services "$cur:$ACC" ;; esac
+    put accessibility_enabled 1
     echo "enabled: the mic button now opens $PKG"
     ;;
 restore)
     adb shell pm enable $KATNISS </dev/null
+    adb shell cmd role remove-role-holder android.app.role.ASSISTANT $PKG 0 </dev/null
+    adb shell cmd role add-role-holder android.app.role.ASSISTANT $KATNISS 0 </dev/null
     if [ -f "$SAVED" ]; then
         while IFS='=' read -r k v; do put "$k" "$v"; done <"$SAVED"
     else
@@ -64,6 +83,8 @@ restore)
         put assistant $DEFAULT_ASSIST
         put voice_recognition_service $DEFAULT_RECOGNIZER
     fi
+    cur=$(get enabled_accessibility_services | tr ':' '\n' | grep -v "^$PKG/" | paste -sd: -)
+    put enabled_accessibility_services "${cur:-null}"
     katniss_mic allow
     echo "restored the previous assistant"
     ;;
