@@ -70,7 +70,33 @@ of speech to the reply, with actions executed before the voice (see `app-actions
 
 ## Status
 
-Runtimes built on the Pi (llama.cpp, whisper.cpp natively, Piper in a venv) under the homelab
-folder `tv-voice-edge`; brain candidates copied there. `server/edge_server.py` written (JSON
-`/v2/voice` without adb). Next: compact brain timing, fine-tuned Moonshine, then the full stack on
-the household recording.
+Live on the Pi 5 (2026-12-12), replacing the old rule server on port 8765. Three user systemd units in
+the homelab folder `tv-voice-edge`:
+- `tv-brain`: llama-server, compact LFM2.5-350M fine-tune Q4_K_M (229 MB file), `--slot-save-path`.
+- `tv-edge`: `server/edge_server.py` with Moonshine base fine-tune in-process (ONNX fp32, 246 MB,
+  `server/moonshine_onnx.py`) and Piper.
+- `tv-whisper`: whisper.cpp base server, kept but disabled (Moonshine replaced it).
+- `tv-chat` (2026-12-15): llama-server, LFM2.5-1.2B-Instruct Q4_K_M, `--parallel 4 -c 8192 --slot-save-path`.
+  `server/chat.py` writes chat replies when the brain picks "chat": one slot per persona, append-only verbatim
+  history, the persona's fixed prefix (system prompt + `chat_examples` as real turns) restored from a slot file
+  when a conversation starts. Chat first audio 2.0-2.8 s; commands unchanged (0.2-0.7 s).
+
+Measured on the household recordings through `/v2/voice` (the TV app's request):
+
+| step | time |
+|---|---|
+| speech-to-text (Moonshine) | 0.2-0.6 s (Whisper base server was ~2 s) |
+| brain | 0.8-1.5 s (2.1-2.6 s before the prefix restore) |
+| Piper voice | 0.1-0.3 s |
+| total, median | 1.8 s |
+
+RAM: llama-server ~580 MB, edge server ~390 MB.
+
+Accuracy (right intent): 17/24 on the first speaker, 6/7 on the second speaker (never used in training).
+
+Prefix cache: LFM2 is a hybrid model, so llama.cpp cannot roll the cache back to the shared prompt
+prefix and re-read all ~490 tokens every turn. `Brain.prefix_cache` saves the fixed part (everything
+before "Persona:") as a slot file once and restores it before each turn.
+
+Moonshine int8 (dynamic quantization) lost too much accuracy (second speaker WER 44% vs 28%), so the Pi
+runs fp32. Next: fp16 or int8 encoder only; trim llama-server context; streaming.

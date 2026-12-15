@@ -44,6 +44,13 @@ Actions run in order, after the voice starts.
 
 Unknown action types are ignored by the app and logged, so the server can add types first.
 
+### Streamed replies
+
+The app sends `X-Stream: 1`. The server then answers `application/x-ndjson`: the first line is the usual
+response; each further line is `{"voice": {"text", "format", "audio"}}` for one more sentence, sent as soon
+as it is rendered. The app plays them in order. Without the header the server joins all sentences into one
+response, as before.
+
 ## Server
 
 `brain.plan_actions(decision, apps, state)` turns the brain's decision into the list above, using
@@ -59,6 +66,13 @@ the app's state instead of adb. `edge_server.py` and `live_server.py` serve `/v2
 
 ## Status
 
-Server side done: `brain.plan_actions()` and `apps_from_state()`, and `/v2/voice` in
-`server/edge_server.py`. Next: the app sends `X-TV-State`, executes actions (executor plus an
-accessibility service for back, focus moves, clicks and typing), and runs actions before the voice.
+Done on both sides.
+- Server: `brain.plan_actions()`, `apps_from_state()`, `/v2/voice` in `server/edge_server.py`.
+- App (`android/assistant`): sends `X-TV-State` (launcher apps cached for a minute, foreground app from the
+  accessibility service, volume 0-100), streams audio while recording, runs actions on their own thread
+  while the voice plays. `AccessService` does back, home, focus moves (the app's focus order first, then
+  the nearest focusable node that way), select, `click_text` and `type_text` (set text, then IME enter).
+  `tools/tv-assistant.sh enable` turns the service on.
+- Not possible from the app yet: `power`, `picture` (need Sony IP Control). The edge server answers
+  "can't do that one yet" for those and for tools without an executor (computer, media, timer).
+- Removed: hands-free listening on the built-in mic (`/listen`, `/events`); the Pi server has no wake word.
