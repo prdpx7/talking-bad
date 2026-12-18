@@ -34,7 +34,7 @@ Actions run in order, after the voice starts.
 |---|---|---|---|
 | `open_app` | `package` | launch intent for the package (Leanback launcher category first) | none |
 | `open_url` | `url`, `package` | `ACTION_VIEW` deep link (YouTube search, Hotstar search page) | none |
-| `play_title` | `package`, `action`, `query` | the app's own `<package>.action.PLAY` intent with `SearchManager.QUERY` (Starfish: plays the library match); `action` must equal that name | opens the app |
+| `play_title` | `package`, `action`, `query` | `action` with `SearchManager.QUERY`, sent to `package` only; `action` must be `<package>.action.PLAY` (Starfish plays the library match) or `android.intent.action.SEARCH` (Jellyfin shows results) | opens the app |
 | `volume` | `set` or `delta` (0-100 scale) | `AudioManager` on the music stream | none |
 | `mute` | `on` (bool) | `AudioManager.adjustStreamVolume` mute/unmute | none |
 | `media` | `key`: play, pause | `AudioManager.dispatchMediaKeyEvent` | none |

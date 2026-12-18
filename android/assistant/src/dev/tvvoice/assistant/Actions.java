@@ -85,10 +85,10 @@ final class Actions {
         AccessService acc = AccessService.instance;
         switch (a.optString("type")) {
             case "open_app": return open(c, a.getString("package"));
-            case "play_title": {  // the app finds the title in its own library and plays it
-                String pkg = a.getString("package");
-                if (!a.getString("action").equals(pkg + ".action.PLAY")) return false;  // only an app's own PLAY
-                Intent i = new Intent(pkg + ".action.PLAY").setPackage(pkg)
+            case "play_title": {  // the app takes the title: Starfish plays it, Jellyfin shows its search results
+                String pkg = a.getString("package"), act = a.getString("action");
+                if (!act.equals(pkg + ".action.PLAY") && !act.equals(Intent.ACTION_SEARCH)) return false;  // no other intent
+                Intent i = new Intent(act).setPackage(pkg)
                         .putExtra(android.app.SearchManager.QUERY, a.getString("query"))
                         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 try { c.startActivity(i); } catch (ActivityNotFoundException e) { return open(c, pkg); }

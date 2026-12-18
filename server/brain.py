@@ -698,8 +698,9 @@ class Brain:
 # Apps whose search page opens from a link; the rest are searched by finding their Search button.
 # Search pages that open straight from a link (checked on a Google TV, 2026-12-12). Apps drawing their own UI
 # (Netflix, Prime) expose no Search button to accessibility, so a link is the only way in.
-# Apps that take a title by name and play it themselves: (intent action, SearchManager.QUERY = the title).
-PLAY_INTENTS = {"Starfish": "dev.starfish.tv.action.PLAY"}
+# Apps that take a title by name through an intent (SearchManager.QUERY = the title). Starfish plays the library
+# match; Jellyfin opens its search with the results.
+TITLE_INTENTS = {"Starfish": "dev.starfish.tv.action.PLAY", "Jellyfin": "android.intent.action.SEARCH"}
 SEARCH_LINKS = {"JioHotstar": "https://www.hotstar.com/in/explore?search_query={q}",
                 "Netflix": "nflx://www.netflix.com/search?q={q}",
                 "Prime Video": "https://app.primevideo.com/search?phrase={q}",
@@ -833,8 +834,8 @@ def plan_actions(d: dict, apps: dict[str, str]) -> list[dict]:
         if app in ("", "YouTube"):
             return [{"type": "open_url", "package": "com.google.android.youtube.tv",
                      "url": "https://www.youtube.com/results?search_query=" + urllib.parse.quote(q)}]
-        if app in PLAY_INTENTS and pkg:
-            return [{"type": "play_title", "package": pkg, "action": PLAY_INTENTS[app], "query": q}]
+        if app in TITLE_INTENTS and pkg:
+            return [{"type": "play_title", "package": pkg, "action": TITLE_INTENTS[app], "query": q}]
         if app in SEARCH_LINKS and pkg:
             link = [{"type": "open_url", "package": pkg, "url": SEARCH_LINKS[app].format(q=urllib.parse.quote(q))}]
             return link + ([{"type": "type_text", "text": q, "package": pkg}] if app in TYPE_AFTER_LINK else [])

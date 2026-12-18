@@ -74,6 +74,11 @@ NOT_READY = {"power_off", "request_movie",
 # Searches that stay on YouTube: clips, music, news, not a movie or show to watch in a streaming app.
 CLIPS = re.compile(r"\b(?:trailers?|songs?|gaane?|music|videos?|clips?|highlights|news|live|cartoons?|podcasts?|lofi|"
                    r"stand ?up|comedy|scenes?|reviews?|interviews?|tutorials?|recipes?)\b", re.I)
+# A query that is a request, not a title ("play a movie", "pitch and play a movie": a misheard command). Google TV's
+# search is Google's assistant: given a sentence it answers aloud, so these never reach it.
+NOT_A_TITLE = re.compile(r"^(?:.*\b(?:play|watch|search|open|put on|chalao|lagao|dekhna)\b)?\s*(?:(?:a|an|the|some|any|me|"
+                         r"good|new|nice|something|anything|movie|movies|film|films|show|shows|series|episode|for|to|"
+                         r"please|and|now|kuch|koi|bhi)\b\s*)*$", re.I)
 PREFER_APPS = ["Netflix", "Prime Video", "JioHotstar"]  # services to open a title in, best first (config prefer_apps)
 _AFFIRM = r"(?:ok(?:ay)?|yes|yeah|haan|sure|chalo)"  # alone, right after a suggestion, these mean "play it"
 _FILL = r"(?:(?:so|then|alright|all right|fine|cool|great|nice|accha|theek hai|oye|arre|dude|bro|bhai|yo|" + _AFFIRM[3:-1] + r")\W+)*"
@@ -496,13 +501,16 @@ def main():
                 q = re.sub(r"\s*\btrailers?\b", "", d["query"], flags=re.I).strip()
                 d["app"], d["query"] = "YouTube", f"{q or d['query']} trailer"
                 actions = brain.plan_actions(d, apps)
+            elif d["action"] == "search" and NOT_A_TITLE.fullmatch(d.get("query") or ""):
+                d.update(action="chat", app="", query="", say=random_line(persona, "none"))
+                actions = []
             elif d["action"] == "search" and d.get("query") and not named and not CLIPS.search(spoken) \
                     and not CLIPS.search(d["query"]):  # a title: Google TV's own search finds who has it (TV app)
                 prefer = [a for a in cfg.get("prefer_apps", PREFER_APPS) if a in apps]
                 actions = [{"type": "find_title", "query": d["query"], "prefer": prefer,
                             "fallback": brain.plan_actions({**d, "app": "YouTube"}, apps)}]
             elif d["action"] == "search" and d.get("query") and (
-                    d.get("app") not in ("YouTube", "YouTube Music", *brain.PLAY_INTENTS) or not named):
+                    d.get("app") not in ("YouTube", "YouTube Music", *brain.TITLE_INTENTS) or not named):
                 hit = where.find(d["query"], list(apps), named, state["screen"])  # the title page, no search hop
                 if hit and apps.get(hit["app"]):
                     d["app"], d["query"] = hit["app"], hit["title"]
