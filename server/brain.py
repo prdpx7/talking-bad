@@ -876,7 +876,8 @@ def plan_actions(d: dict, apps: dict[str, str]) -> list[dict]:
     if a == "power_off":
         return [{"type": "power", "off": True}]
     if a in ("brightness_up", "brightness_down"):
-        return [{"type": "picture", "brightness": {"delta": 10 if a == "brightness_up" else -10}}]
+        # 20% a step: 10 of 50 on the Sony backlight. 10% (5 of 50) went 0 -> 5 on Netflix, 18 Dec, too small to see.
+        return [{"type": "picture", "brightness": {"delta": 20 if a == "brightness_up" else -20}}]
     if a == "brightness_set":
         return [{"type": "picture", "brightness": {"set": max(0, min(100, level))}}]
     if a == "picture_mode" and q:
