@@ -17,6 +17,15 @@ final class Config {
         c.getSharedPreferences("cfg", 0).edit().putString("server", s).apply();
     }
 
+    /** Pre-shared key of the TV's IP Control API (Sony), or "" if not set: picture and power need it. */
+    static String psk(Context c) {
+        return c.getSharedPreferences("cfg", 0).getString("psk", "");
+    }
+
+    static void setPsk(Context c, String s) {
+        c.getSharedPreferences("cfg", 0).edit().putString("psk", s).apply();
+    }
+
     /** true: the mic button opens Google's assistant; false: this app (the default). */
     static boolean useGoogle(Context c) {
         return c.getSharedPreferences("cfg", 0).getBoolean("google", false);

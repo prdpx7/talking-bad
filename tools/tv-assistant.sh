@@ -4,6 +4,8 @@
 # Usage: tools/tv-assistant.sh COMMAND
 #   install       build and install the app, grant microphone access
 #   server URL    set the voice server, for example http://SERVER_IP:8765
+#   psk KEY       give the app the TV's IP control key (Sony: Settings > Network > IP control >
+#                 Authentication "Normal and Pre-Shared Key"): brightness, picture mode, power off
 #   enable        make the app the TV's default assistant (saves the current one first)
 #   restore       put back the assistant that was there before `enable`
 #   status        show the current assistant settings
@@ -41,6 +43,11 @@ install)
         adb shell cmd role add-role-holder android.app.role.ASSISTANT $PKG 0 </dev/null
     fi
     ;;
+psk)
+    [ -n "$2" ] || { echo "usage: $0 psk KEY" >&2; exit 1; }
+    adb shell am start -n $PKG/.ConfigActivity --es psk "$2" >/dev/null
+    echo "IP control key set"
+    ;;
 server)
     [ -n "$2" ] || { echo "usage: $0 server http://HOST:8765" >&2; exit 1; }
     adb shell am start -n $PKG/.ConfigActivity --es server "$2" >/dev/null
@@ -70,6 +77,9 @@ enable)
     cur=$(get enabled_accessibility_services)
     case "$cur" in *"$ACC"*) ;; ""|null) put enabled_accessibility_services "$ACC" ;; *) put enabled_accessibility_services "$cur:$ACC" ;; esac
     put accessibility_enabled 1
+    # Media sessions (exact seek, next episode, what is playing) and the brightness fallback.
+    adb shell cmd notification allow_listener $PKG/$PKG.MediaListener </dev/null
+    adb shell cmd appops set $PKG WRITE_SETTINGS allow </dev/null
     echo "enabled: the mic button now opens $PKG"
     ;;
 restore)
@@ -85,6 +95,7 @@ restore)
     fi
     cur=$(get enabled_accessibility_services | tr ':' '\n' | grep -v "^$PKG/" | paste -sd: -)
     put enabled_accessibility_services "${cur:-null}"
+    adb shell cmd notification disallow_listener $PKG/$PKG.MediaListener </dev/null || true
     katniss_mic allow
     echo "restored the previous assistant"
     ;;
@@ -92,7 +103,7 @@ status)
     for k in $KEYS; do echo "$k=$(get "$k")"; done
     ;;
 *)
-    sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//'
+    sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'
     exit 1
     ;;
 esac

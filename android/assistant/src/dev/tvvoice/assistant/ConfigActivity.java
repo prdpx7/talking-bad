@@ -32,6 +32,7 @@ import android.widget.TextView;
  *   - Google Assistant app: its app page, to turn it on or off (Google mode needs it on).
  *
  * adb: `am start -n dev.tvvoice.assistant/.ConfigActivity --es server URL` sets the server and closes;
+ * `--es run '<JSON action list>'` runs those actions (fixed action types only, see Actions) for testing;
  * `--ez google true|false` sets the mode and closes.
  */
 public class ConfigActivity extends Activity {
@@ -44,8 +45,23 @@ public class ConfigActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         Intent in = getIntent();
-        if (in.hasExtra("server") || in.hasExtra("google")) {
+        if (in.hasExtra("run")) {  // test hook: `am start -n .../.ConfigActivity --es run '<JSON action list>'`
+            final String json = in.getStringExtra("run");
+            final android.content.Context app = getApplicationContext();
+            new Thread(() -> {
+                try {
+                    int failed = Actions.run(app, new org.json.JSONArray(json));
+                    Log.i(Config.TAG, "test run: " + failed + " failed of " + json);
+                } catch (Exception e) {
+                    Log.w(Config.TAG, "test run: bad JSON " + json, e);
+                }
+            }).start();
+            finish();
+            return;
+        }
+        if (in.hasExtra("server") || in.hasExtra("google") || in.hasExtra("psk")) {
             if (in.hasExtra("server")) Config.setServer(this, in.getStringExtra("server"));
+            if (in.hasExtra("psk")) Config.setPsk(this, in.getStringExtra("psk"));
             if (in.hasExtra("google")) Config.setUseGoogle(this, in.getBooleanExtra("google", false));
             Log.i(Config.TAG, "server=" + Config.server(this) + " google=" + Config.useGoogle(this));
             finish();
@@ -68,7 +84,7 @@ public class ConfigActivity extends Activity {
         cards.setOrientation(LinearLayout.HORIZONTAL);
         cards.setGravity(Gravity.CENTER);
         cards.setClipChildren(false);
-        ours = new Card("TV Voice", "Your assistant: characters,\nHinglish, TV control", () -> choose(false));
+        ours = new Card(getString(R.string.app_name), "Your assistant: characters,\nHinglish, TV control", () -> choose(false));
         google = new Card("Google Assistant", "Google's voice search,\nas the TV came", () -> choose(true));
         cards.addView(ours.view);
         View gap = new View(this);
@@ -104,7 +120,7 @@ public class ConfigActivity extends Activity {
 
     private void choose(boolean useGoogle) {
         Config.setUseGoogle(this, useGoogle);
-        Log.i(Config.TAG, "mic button -> " + (useGoogle ? "Google Assistant" : "TV Voice"));
+        Log.i(Config.TAG, "mic button -> " + (useGoogle ? "Google Assistant" : getString(R.string.app_name)));
         refresh();
     }
 
@@ -114,10 +130,12 @@ public class ConfigActivity extends Activity {
         google.setActive(g);
         boolean role = getSystemService(RoleManager.class).isRoleHeld(RoleManager.ROLE_ASSISTANT);
         if (!role) {
-            status.setText("The mic button does not reach TV Voice: Android default apps > Assist app > TV Voice");
+            String name = getString(R.string.app_name);
+            status.setText("The mic button does not reach " + name + ": Android default apps > Assist app > " + name);
             status.setTextColor(WARN);
         } else if (g && !googleEnabled()) {
-            status.setText("Google Assistant app is off, so the mic opens TV Voice. Turn it on: Google Assistant app");
+            status.setText("Google Assistant app is off, so the mic opens " + getString(R.string.app_name)
+                    + ". Turn it on: Google Assistant app");
             status.setTextColor(WARN);
         } else {
             status.setText("");

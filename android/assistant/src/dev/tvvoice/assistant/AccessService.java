@@ -146,6 +146,64 @@ public class AccessService extends AccessibilityService {
         return false;
     }
 
+    static final String GTV = "com.google.android.apps.tv.launcherx";  // Google TV home: search and title pages
+    private static final java.util.regex.Pattern WAYS = java.util.regex.Pattern.compile("(?i)^\\d+ ways to watch$");
+    private static final java.util.regex.Pattern PAID = java.util.regex.Pattern.compile("(?i)\\b(rent|buy)\\b|costs:|\u20b9|\\$");
+
+    /** On a Google TV title page (opened by a global search), press the best way to watch: the first service in
+     *  prefer that offers it, else the first included service. Never a rent or buy option. Returns the service's
+     *  name as Google TV shows it, or null when the page did not appear or offers no included service. */
+    String openTitle(List<String> prefer, long waitMs) {
+        long end = SystemClock.uptimeMillis() + waitMs;
+        AccessibilityNodeInfo root = null;
+        long nextLog = 0;
+        while (SystemClock.uptimeMillis() < end) {  // the title page: its "Watched it?" button marks it (the home
+                                                    // screen can show a "Watchlist" row, so that word is not enough)
+            root = appRoot();
+            if (SystemClock.uptimeMillis() > nextLog) {
+                android.util.Log.i("TvVoice", "openTitle waiting, window " + (root == null ? "none" : root.getPackageName()));
+                nextLog = SystemClock.uptimeMillis() + 1500;
+            }
+            if (root != null && GTV.contentEquals(String.valueOf(root.getPackageName()))
+                    && !root.findAccessibilityNodeInfosByText("Watched it?").isEmpty()) break;
+            root = null;
+            SystemClock.sleep(200);
+        }
+        if (root == null) return null;
+        AccessibilityNodeInfo ways = null;
+        for (AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByText("ways to watch")) {
+            if (n.getText() != null && WAYS.matcher(n.getText()).matches()) ways = n;
+        }
+        if (ways != null && click(ways)) {  // a list of services: rows "Open in <service>" (rent and buy rows have none)
+            while (SystemClock.uptimeMillis() < end) {
+                AccessibilityNodeInfo list = appRoot();
+                List<AccessibilityNodeInfo> rows = list == null ? List.of() : list.findAccessibilityNodeInfosByText("Open in ");
+                if (!rows.isEmpty()) {
+                    AccessibilityNodeInfo pick = null;
+                    String name = null;
+                    for (String want : prefer) {
+                        for (AccessibilityNodeInfo r : rows) {
+                            String app = String.valueOf(r.getText()).replaceFirst("(?i)^Open in ", "").trim();
+                            if (pick == null && app.equalsIgnoreCase(want)) { pick = r; name = app; }
+                        }
+                    }
+                    if (pick == null) {
+                        pick = rows.get(0);
+                        name = String.valueOf(pick.getText()).replaceFirst("(?i)^Open in ", "").trim();
+                    }
+                    return !PAID.matcher(String.valueOf(pick.getText())).find() && click(pick) ? name : null;
+                }
+                SystemClock.sleep(200);
+            }
+            return null;
+        }
+        for (AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByText("Watch now")) {  // one service: its button
+            String d = String.valueOf(n.getContentDescription());
+            if (d.endsWith(", Watch now") && !PAID.matcher(d).find() && click(n)) return d.substring(0, d.length() - 11);
+        }
+        return null;
+    }
+
     private static boolean click(AccessibilityNodeInfo n) {
         for (int i = 0; n != null && i < 6; i++, n = n.getParent()) {
             if (n.isClickable() && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return true;

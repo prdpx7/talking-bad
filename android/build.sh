@@ -10,7 +10,15 @@ SDK=${ANDROID_HOME:-$HOME/Android/Sdk}
 BT=$(ls -d "$SDK"/build-tools/* | sort -V | tail -1)
 JAR=$(ls -d "$SDK"/platforms/android-* | sort -V | tail -1)/android.jar
 rm -rf build && mkdir -p build/classes build/gen build/dex
-"$BT/aapt2" compile --dir res -o build/res.zip
+# Local branding (not tracked): files under data/branding/<app>/res replace the same files in res,
+# e.g. res/values/name.xml (app name), res/drawable-xhdpi/icon.png (192x192), banner.png (320x180).
+RES=res
+BRAND=../../data/branding/$APP/res
+if [ -d "$BRAND" ]; then
+    cp -r res build/res && cp -r "$BRAND"/. build/res/ && RES=build/res
+    echo "branding from data/branding/$APP"
+fi
+"$BT/aapt2" compile --dir "$RES" -o build/res.zip
 "$BT/aapt2" link -I "$JAR" --manifest AndroidManifest.xml --java build/gen -o build/unsigned.apk build/res.zip
 javac --release 11 -nowarn -Xlint:-options -classpath "$JAR" -d build/classes $(find src build/gen -name '*.java') \
     > build/javac.log 2>&1 || { grep -v -E '^Note: |^warning: \[options\]|^1 warning$' build/javac.log; exit 1; }

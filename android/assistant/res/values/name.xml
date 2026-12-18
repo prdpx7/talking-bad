@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- App name. A local build can replace this file, the icon and the banner: see build.sh. -->
+<resources>
+    <string name="app_name">TV Voice</string>
+</resources>

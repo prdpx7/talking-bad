@@ -9,7 +9,6 @@ import android.media.AudioManager;
 import android.net.Uri;
 import android.os.SystemClock;
 import android.util.Log;
-import android.view.KeyEvent;
 import java.net.URLEncoder;
 import java.util.List;
 import org.json.JSONArray;
@@ -32,6 +31,8 @@ final class Actions {
             int max = Math.max(1, am.getStreamMaxVolume(AudioManager.STREAM_MUSIC));
             s.put("volume", Math.round(am.getStreamVolume(AudioManager.STREAM_MUSIC) * 100f / max));
             s.put("volume_max", 100);
+            JSONObject media = Media.now(c);
+            if (media != null) s.put("media", media);
             return URLEncoder.encode(s.toString(), "UTF-8").replace("+", "%20");
         } catch (Exception e) {
             return "";
@@ -70,12 +71,12 @@ final class Actions {
             boolean ok;
             try {
                 ok = one(c, a);
-            } catch (Exception e) {
+            } catch (Throwable e) {  // an Error too (e.g. a method this Android version lacks): never crash the assistant
                 Log.w(Config.TAG, "action failed " + a, e);
                 ok = false;
             }
             Log.i(Config.TAG, "action " + a + " ok=" + ok + " " + (SystemClock.uptimeMillis() - t) + "ms");
-            if (!ok && !a.optString("type").matches("power|picture")) failed++;  // those are said by the server
+            if (!ok) failed++;
         }
         return failed;
     }
@@ -110,13 +111,11 @@ final class Actions {
                         a.optBoolean("on", true) ? AudioManager.ADJUST_MUTE : AudioManager.ADJUST_UNMUTE, AudioManager.FLAG_SHOW_UI);
                 return true;
             }
-            case "media": {
-                int code = "pause".equals(a.optString("key")) ? KeyEvent.KEYCODE_MEDIA_PAUSE : KeyEvent.KEYCODE_MEDIA_PLAY;
-                AudioManager am = c.getSystemService(AudioManager.class);
-                am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_DOWN, code));
-                am.dispatchMediaKeyEvent(new KeyEvent(KeyEvent.ACTION_UP, code));
-                return true;
-            }
+            case "find_title": return findTitle(c, a, acc);
+            case "media": return Media.transport(c, a.optString("key", "play"));
+            case "seek": return Media.seek(c, a);
+            case "picture": return Picture.run(c, a);
+            case "power": return Picture.power(c, a);
             case "key": {
                 String k = a.optString("key");
                 if (k.equals("home") && acc == null) {
@@ -133,10 +132,49 @@ final class Actions {
             }
             case "click_text": return acc == null ? noAccess(a) : acc.clickText(a.getString("text"), a.optString("package"), 5000);
             case "type_text": return acc == null ? noAccess(a) : acc.typeText(a.getString("text"), a.optString("package"), 6000);
-            default:  // power, picture: not possible from an app yet (needs Sony IP Control)
+            default:
                 Log.i(Config.TAG, "action not supported here: " + a);
                 return false;
         }
+    }
+
+    /** {"type": "find_title", "query": title, "prefer": [service names], "fallback": [actions]}: Google TV's own
+     *  search finds the title and the services that have it; the best included one opens (never rent or buy).
+     *  Without a title page or an included service, runs the fallback actions instead (e.g. a YouTube search). */
+    private static boolean findTitle(Context c, JSONObject a, AccessService acc) throws Exception {
+        java.util.List<String> prefer = new java.util.ArrayList<>();
+        JSONArray p = a.optJSONArray("prefer");
+        for (int i = 0; p != null && i < p.length(); i++) prefer.add(p.getString(i));
+        String app = null;
+        if (acc != null) {
+            c.startActivity(new Intent("android.search.action.GLOBAL_SEARCH")
+                    .putExtra(android.app.SearchManager.QUERY, a.getString("query")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            app = acc.openTitle(prefer, 9000);
+        }
+        Log.i(Config.TAG, "find_title " + a.optString("query") + " -> " + app);
+        if (app == null) {
+            JSONArray fb = a.optJSONArray("fallback");
+            return fb != null && fb.length() > 0 && run(c, fb) == 0;
+        }
+        String pkg = packageOf(c, app);
+        if (!pkg.isEmpty()) {
+            AccessService.foreground = pkg;
+            new Thread(() -> AccessService.instance.passProfilePicker(pkg, 8000)).start();  // "Who's watching?"
+        }
+        return true;
+    }
+
+    /** The package of an installed app by its label, as Google TV names the service ("Prime Video", "Netflix"). */
+    private static String packageOf(Context c, String label) {
+        try {
+            JSONArray apps = apps(c);
+            for (int i = 0; i < apps.length(); i++) {
+                String l = apps.getJSONObject(i).getString("label");
+                if (l.equalsIgnoreCase(label) || l.toLowerCase().contains(label.toLowerCase())
+                        || label.toLowerCase().contains(l.toLowerCase())) return apps.getJSONObject(i).getString("package");
+            }
+        } catch (Exception ignored) { }
+        return "";
     }
 
     private static boolean noAccess(JSONObject a) {
