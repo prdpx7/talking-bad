@@ -267,7 +267,9 @@ class Brain:
         self.recap_turns = SHARED_TURNS  # each recap turn adds ~30 prompt tokens (~0.1 s on a Pi 5)
         self._saved_prefixes: set[str] = set()
         self.last: str | None = None  # last persona called by name
-        self.sticky = False  # user, 2026-12-12: no name said -> the default persona, not the last one
+        # User, 2026-12-18: a character called by name stays until another is called ("I'll talk to NAME now").
+        # Only a restart goes back to the default persona.
+        self.sticky = True
         self.history: dict[str, list[dict]] = {}
         self.timeline: list[tuple[float, str, str, dict]] = []  # (time, persona, user text, decision)  # per persona, so one character never copies another
         self.recent: list[str] = []  # last spoken chat replies, any persona

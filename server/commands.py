@@ -149,7 +149,7 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
     sk = seek(t)
     if sk:
         return d(sk[0], level=sk[1], query="play" if sk[2] else "")
-    if re.fullmatch(r"(?:play |go to |chalao |lagao )?(?:the )?(?:next|agla|agli) (?:episode|ep|part|song|track|video)"
+    if re.fullmatch(r"(?:play |put on |put |start |go to |chalao |lagao )?(?:the )?(?:next|agla|agli) (?:episode|ep|part|song|track|video)"
                     r"(?: (?:chalao|lagao|play karo|karo|please))?|skip (?:this )?(?:episode|song|track)|next(?: one)?", t):
         return d("next")
     if re.fullmatch(r"(?:play |go to )?(?:the )?(?:previous|pichla|pichli|last) (?:episode|ep|part|song|track|video)"

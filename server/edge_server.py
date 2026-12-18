@@ -325,6 +325,7 @@ def main():
         """Benchmark hook: a new evening. Forgets chat, the brain's recap and the last suggestion."""
         last_pick.clear()
         mind.timeline.clear()
+        mind.last = None  # back to the default persona
         if one:
             one.reset()
         if talk:

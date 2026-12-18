@@ -73,7 +73,8 @@ A turn:
 1. Speech-to-text: Moonshine base, fine-tuned on real turns (0.15-0.5 s). Phrases a model
    invents on silence are dropped.
 2. Persona: the earliest character name in the sentence picks who answers and is removed from
-   the text; "talk to NAME" switches. Without a name, the default persona answers.
+   the text; "talk to NAME" switches. The character called last keeps answering until another
+   is called (sticky). After a restart, the default persona answers.
 3. Follow-up: "play it", "haan chalao", "play your recommendation" soon after a suggestion
    become "play <the suggested title>". A filler word alone ("so") is not a follow-up.
 4. Fast parser (`commands.py`): full-sentence patterns for volume, focus moves, select, home,
