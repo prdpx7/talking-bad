@@ -502,7 +502,7 @@ def main():
                 actions = [{"type": "find_title", "query": d["query"], "prefer": prefer,
                             "fallback": brain.plan_actions({**d, "app": "YouTube"}, apps)}]
             elif d["action"] == "search" and d.get("query") and (
-                    d.get("app") not in ("YouTube", "YouTube Music") or not named):
+                    d.get("app") not in ("YouTube", "YouTube Music", *brain.PLAY_INTENTS) or not named):
                 hit = where.find(d["query"], list(apps), named, state["screen"])  # the title page, no search hop
                 if hit and apps.get(hit["app"]):
                     d["app"], d["query"] = hit["app"], hit["title"]

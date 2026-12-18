@@ -51,6 +51,7 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 | Action | How |
 |---|---|
 | `open_app`, `open_url` | launcher intents; a title link, then "Who's watching?" passed by pressing the focused profile |
+| `play_title` | the app's own `<package>.action.PLAY` intent with the title as `SearchManager.QUERY`; the app finds it in its library and plays it (Starfish, `brain.PLAY_INTENTS`) |
 | `find_title` | Google TV's global search for the title, then its title page read through accessibility; the best included service by the server's priority list is pressed. Rent and buy are never pressed. Fallback actions (a YouTube search) run when no service has it. |
 | `media`, `seek` | the playing app's media session (needs notification access): play, pause, stop, next, previous, seek by or to a time. Netflix ignores a seek while it plays, so the app pauses, seeks, plays and checks the position. |
 | `volume`, `mute` | `AudioManager` |
@@ -94,7 +95,8 @@ A turn:
 7. Actions: `brain.plan_actions` turns the decision into app actions. A search with no app
    named becomes `find_title` (priority `prefer_apps`, default Netflix, Prime Video,
    JioHotstar); clips, songs, trailers and news go to a YouTube search; a named app opens the
-   title's page from the title lookup (`where.py`). `web_search` queries SearXNG and a second
+   title's page from the title lookup (`where.py`), or, for an app with a play intent (Starfish),
+   plays it from that app's own library. `web_search` queries SearXNG and a second
    model call writes the answer.
 8. Safety: power off from a model needs an explicit TV-off phrase; replies that claim an action
    that did not happen, or that use Hindi words, are dropped.
