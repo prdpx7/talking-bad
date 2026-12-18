@@ -27,6 +27,8 @@ Environment:
   TV_CONFIG    personas.toml (personas, tools, search_url)
   COLLECT_DIR  prompts.jsonl in, collect.jsonl + clips/ out, default TURN_LOG/../collect
   PORT         default 8765
+  TEST_HOOKS   1: benchmark hooks (tools/tvbench.py): header X-Text replaces speech-to-text, POST /test/reset
+               forgets the conversation. Never set on the live server.
 """
 
 import io
@@ -45,6 +47,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import brain
 import chat
+import onebrain
 import piper_speak
 import where
 
@@ -54,18 +57,34 @@ log = logging.getLogger("edge")
 WHISPER_URL = os.environ.get("WHISPER_URL", "http://127.0.0.1:8181")
 LLM_URL = os.environ.get("LLM_URL", "http://127.0.0.1:8282/v1")
 CHAT_URL = os.environ.get("CHAT_URL", "")
+TEST_HOOKS = os.environ.get("TEST_HOOKS") == "1"
+# Words that really ask to switch the TV off; anything else ("f*** off", "shut up") never powers it down.
+POWER_OFF = re.compile(r"\b(?:tv|television|screen)\b.*\b(?:off|band|bandh|bund)\b|\b(?:turn|switch|power|shut) "
+                       r"(?:it |the tv |everything )?(?:off|down)\b|\bso ja(?:o)?\b|\bsleep\b|\bband kar(?:o|do| do)? tv\b")
+ONEBRAIN_URL = os.environ.get("ONEBRAIN_URL", "")  # one fine-tuned model: action + reply (onebrain.py)
 QUOTED = re.compile(r"[\"“]([A-Z0-9][^\"”]{1,40})[\"”]")
 
 
-# Actions the brain knows but no executor runs yet (picture needs Sony IP Control, power off has no app path,
-# the computer and media tools need their server-side scripts).
-NOT_READY = {"brightness_up", "brightness_down", "brightness_set", "picture_mode", "power_off", "request_movie",
+# Actions the brain knows but no executor runs yet (the computer and media tools need their server-side scripts).
+# brightness and picture mode run in the TV app through Sony IP control (tested 18 Dec); power off is not tested yet.
+NOT_READY = {"power_off", "request_movie",
              "pi_status", "herdr_open", "claude_start", "timer_set"}
 
 
-PLAY_IT = re.compile(r"^(?:ok(?:ay)?|yes|yeah|haan|sure|chalo)?\W*(?:play|chalao|lagao|laga do|chala do|start)?\W*"
-                     r"(?:it|that|this|that one|this one|wahi|woh|vo)?\W*(?:please|karo|kar do|do)?\W*$", re.I)
-PICK_TTL_S = 180  # "play it" after a suggestion means the suggested title for this long
+# Searches that stay on YouTube: clips, music, news, not a movie or show to watch in a streaming app.
+CLIPS = re.compile(r"\b(?:trailers?|songs?|gaane?|music|videos?|clips?|highlights|news|live|cartoons?|podcasts?|lofi|"
+                   r"stand ?up|comedy|scenes?|reviews?|interviews?|tutorials?|recipes?)\b", re.I)
+PREFER_APPS = ["Netflix", "Prime Video", "JioHotstar"]  # services to open a title in, best first (config prefer_apps)
+_AFFIRM = r"(?:ok(?:ay)?|yes|yeah|haan|sure|chalo)"  # alone, right after a suggestion, these mean "play it"
+_FILL = r"(?:(?:so|then|alright|all right|fine|cool|great|nice|accha|theek hai|oye|arre|dude|bro|bhai|yo|" + _AFFIRM[3:-1] + r")\W+)*"
+_VERB = r"(?:play|chalao|lagao|laga do|chala do|start|put on)"
+_OBJ = (r"(?:it|that|this|that one|this one|wahi|woh|vo|"
+        r"(?:the |your |that )?(?:movie |show |film |one )?(?:you |u )?(?:just )?(?:recommend\w*|suggest\w*))")
+# "alright then, play it", "play your recommendation", "haan chalao", "yes". A filler alone ("so") is not one.
+PLAY_IT = re.compile(rf"^{_FILL}(?:{_AFFIRM}|(?:{_VERB}\W*)+(?:{_OBJ})?|{_OBJ})\W*(?:then|now|please|karo|kar do|do)?\W*$",
+                     re.I)
+DROPPED_G = re.compile(r"\b([A-Za-z]{2,})in'(?![A-Za-z])")  # "vibin'", "talkin'" -> "vibing", "talking"
+PICK_TTL_S = 600  # "play it" after a suggestion means the suggested title for this long
 
 
 GREETING = re.compile(r"\b(hi|hello|hey|yo|what'?s up|whats up|sup|kya haal|kaise ho|kaisa hai|namaste|what'?s going on)\b", re.I)
@@ -189,7 +208,45 @@ class Voices:
         path = self.paths[pid]
         if path not in self.cache:
             self.cache[path] = self._load(path)
+        text = DROPPED_G.sub(r"\1ing", text)  # espeak reads "vibin'" as "weebin"; "vibing" it says right
         return piper_speak.speak(self.cache[path], text)
+
+
+class ModelIds:
+    """Which model serves each step, for the turn log. A llama-server can be restarted with another model while
+    this server runs, so its model file is asked for again after a minute."""
+
+    def __init__(self):
+        self.cache: dict[str, tuple[float, str]] = {}
+
+    def served(self, url: str) -> str:
+        if not url:
+            return ""
+        base = url.rstrip("/").removesuffix("/v1")
+        hit = self.cache.get(base)
+        if hit and time.time() - hit[0] < 60:
+            return hit[1]
+        try:
+            with urllib.request.urlopen(base + "/props", timeout=2) as r:
+                name = Path(json.loads(r.read()).get("model_path", "")).name or "?"
+        except Exception:  # noqa: BLE001
+            name = "?"
+        self.cache[base] = (time.time(), name)
+        return name
+
+    @staticmethod
+    def file_id(path: str) -> str:
+        """name@sha1 prefix: two voice files with the same name are told apart."""
+        import hashlib
+        try:
+            real = os.path.realpath(path)
+            h = hashlib.sha1()
+            with open(real, "rb") as f:
+                for block in iter(lambda: f.read(1 << 20), b""):
+                    h.update(block)
+            return f"{Path(real).name}@{h.hexdigest()[:10]}"
+        except OSError:
+            return "?"
 
 
 def random_line(persona: dict, key: str) -> str:
@@ -236,7 +293,64 @@ def main():
                 yield s
         except Exception:  # noqa: BLE001
             log.exception("chat model failed")
+    one = onebrain.OneBrain(ONEBRAIN_URL, cfg["persona"], cfg.get("apps") or list(brain.APP_NAMES.values())) \
+        if ONEBRAIN_URL else None
+    if one:
+        import threading
+        threading.Thread(target=one.warm, daemon=True).start()
+
+    def one_decide(pid: str, text: str, apps: list[str], state: dict) -> dict:
+        """Fast parser first, else the one model. Further sentences go in `_more`."""
+        fast = mind.decide_fast(pid, text, apps)
+        if fast:
+            one.note(pid, text, state, fast, fast["say"])
+            return fast
+        gen = one.turn(pid, text, state)
+        d = next(gen, {"action": "chat"})
+        d = brain.check_slots({"app": "", "level": 0, "query": "", **d}, text, apps)
+        gated = d["action"] == "power_off" and not POWER_OFF.search(text.lower())
+        if gated:
+            log.info("power_off without an off word in %r: chat instead", text)  # never switch the TV off by mistake
+            d = {"action": "chat", "app": "", "level": 0, "query": "", "gated": "power_off"}
+        d["chat_model"] = d["action"] == "chat"  # chat: track suggestions
+        d["say"] = next(gen, "") or random_line(mind.personas[pid], "unknown")
+        if gated:  # the model's line was about switching off: say hello instead; still read the reply to its
+            import threading  # end, in the background, so the conversation history stays exact
+            threading.Thread(target=lambda g=gen: [None for _ in g], daemon=True).start()
+            d["say"], gen = random_line(mind.personas[pid], "hello"), iter(())
+        d["_more"] = gen
+        return d
+
+    def reset():
+        """Benchmark hook: a new evening. Forgets chat, the brain's recap and the last suggestion."""
+        last_pick.clear()
+        mind.timeline.clear()
+        if one:
+            one.reset()
+        if talk:
+            for pid in talk.history:
+                talk.history[pid].clear()
+                talk.fresh[pid] = True
+                talk.suggested[pid].clear()
+            talk.played.clear()
+
     voices = Voices(cfg["persona"])
+    ids = ModelIds()
+    stt_id = Path(os.path.realpath(os.environ["MOONSHINE"])).name if os.environ.get("MOONSHINE") else f"whisper@{WHISPER_URL}"
+    voice_ids = {pid: ids.file_id(path) for pid, path in voices.paths.items() if path}
+    log.info("models: stt %s, brain %s, chat %s, one %s, voices %s", stt_id, ids.served(LLM_URL), ids.served(CHAT_URL),
+             ids.served(ONEBRAIN_URL), voice_ids)
+
+    def models_used(d: dict, typed, pid: str, cached: bool) -> dict:
+        """The model behind each step of this turn."""
+        m = {"stt": "typed" if typed is not None else stt_id}
+        m["brain"] = "parser" if d.get("parsed") else ids.served(ONEBRAIN_URL) if one else ids.served(LLM_URL)
+        if d.get("chat_model") and talk:
+            m["chat"] = ids.served(CHAT_URL)
+        if d.get("action") == "web_search" and search_url:
+            m["answer"] = ids.served(LLM_URL)
+        m["tts"] = "cached-line" if cached else voice_ids.get(pid, "none")
+        return m
     tvstate = brain.TvState()
     pool = ThreadPoolExecutor(4)
     search_url = cfg.get("search_url", "")
@@ -258,6 +372,10 @@ def main():
         def do_POST(self):
             if self.path == "/v2/voice":
                 return self.voice_v2()
+            if self.path == "/test/reset" and TEST_HOOKS:
+                self.rfile.read(int(self.headers.get("Content-Length", 0)))  # unread body: close() sends a TCP reset
+                reset()
+                return self._send(200, b"{}", "application/json")
             if self.path in ("/collect/arm", "/collect/off"):
                 body = json.loads(self.rfile.read(int(self.headers.get("Content-Length", 0))) or b"{}")
                 pid_ = body.get("id") if self.path == "/collect/arm" else None
@@ -342,9 +460,11 @@ def main():
                 return self._collect_turn(pcm, t0)
             apps = brain.apps_from_state(tv_state) or {n: p for p, n in brain.APP_NAMES.items()}
             fg = tv_state.get("foreground", "")
-            state = {"screen": brain.APP_NAMES.get(fg) or (fg or "home screen"), "volume": tv_state.get("volume")}
+            state = {"screen": brain.APP_NAMES.get(fg) or (fg or "home screen"), "volume": tv_state.get("volume"),
+                     "media": tv_state.get("media") or {}}
             t1 = time.time()
-            heard = stt(pcm)
+            typed = self.headers.get("X-Text") if TEST_HOOKS else None
+            heard = urllib.parse.unquote(typed) if typed is not None else stt(pcm)
             t2 = time.time()
             pid, text = mind.pick_persona(heard)
             persona = mind.personas[pid]
@@ -353,7 +473,8 @@ def main():
                 d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["none"][0]}
             else:
                 try:
-                    d = mind.decide(pid, text or heard, list(apps), state)
+                    d = one_decide(pid, text or heard, list(apps), state) if one else \
+                        mind.decide(pid, text or heard, list(apps), state)
                 except Exception:  # noqa: BLE001
                     log.exception("brain failed")
                     d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["unknown"][0]}
@@ -362,14 +483,23 @@ def main():
                     d["say"] = mind.answer(pid, text, brain.web_search(search_url, d.get("query") or text)) or d["say"]
                 except Exception:  # noqa: BLE001
                     log.exception("web search failed")
-            actions = brain.plan_actions(d, apps)
             spoken = (text or heard).lower()
             named = d.get("app", "") if any(n in spoken for n in mind.spoken_names(d.get("app") or "-")) else ""
+            if d["action"] == "search" and not named:  # no app said: the server picks it (the title's page, else
+                guessed, d["app"] = d.get("app") or "", ""  # YouTube), never a guess by the brain
+                if guessed and guessed.lower() in (d.get("say") or "").lower():  # the line named the guessed app
+                    d["say"] = random_line(persona, "search").format(app="YouTube", level=0, query=d.get("query") or "")
+            actions = brain.plan_actions(d, apps)
             if d["action"] == "search" and d.get("query") and re.search(r"\btrailers?\b", spoken) \
                     and "YouTube" in apps:  # trailers live on YouTube, not in the streaming apps
                 q = re.sub(r"\s*\btrailers?\b", "", d["query"], flags=re.I).strip()
                 d["app"], d["query"] = "YouTube", f"{q or d['query']} trailer"
                 actions = brain.plan_actions(d, apps)
+            elif d["action"] == "search" and d.get("query") and not named and not CLIPS.search(spoken) \
+                    and not CLIPS.search(d["query"]):  # a title: Google TV's own search finds who has it (TV app)
+                prefer = [a for a in cfg.get("prefer_apps", PREFER_APPS) if a in apps]
+                actions = [{"type": "find_title", "query": d["query"], "prefer": prefer,
+                            "fallback": brain.plan_actions({**d, "app": "YouTube"}, apps)}]
             elif d["action"] == "search" and d.get("query") and (
                     d.get("app") not in ("YouTube", "YouTube Music") or not named):
                 hit = where.find(d["query"], list(apps), named, state["screen"])  # the title page, no search hop
@@ -405,12 +535,15 @@ def main():
                 actions = []
             elif d["action"] in NOT_READY:  # understood, but nothing can carry it out yet: say so
                 d["say"], actions = "Heard you, but I can't do that one yet.", []
-            more = iter(())  # further chat sentences, spoken after the first
+            more = d.pop("_more", None) or iter(())  # further sentences, spoken after the first
             if d.get("chat_model") and talk:
                 more = chat_lines(pid, text or heard, d.pop("note", ""))
                 d["say"] = next(more, "") or random_line(persona, "unknown")
-            elif talk:
-                talk.note(pid, text or heard, d["say"])
+            elif talk:  # a command turn: chat remembers what was done, title included
+                done = d["say"]
+                if d.get("query") and actions:
+                    done += f' (Put on {d["query"]}' + (f' on {d["app"]}' if d.get("app") else "") + ".)"
+                talk.note(pid, text or heard, done, d["query"] if d.get("query") and actions else "")
             streaming = self.headers.get("X-Stream") == "1"
             if not streaming:  # old app: one reply with every sentence
                 d["say"] = " ".join([d["say"], *more])
@@ -428,6 +561,8 @@ def main():
                          "voice": {"text": d["say"], "format": "wav", "audio": base64.b64encode(wav).decode()},
                          "timing": {"stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
                                     "tts_s": round(t4 - t3, 2)}}
+                if TEST_HOOKS:
+                    first["decision"] = {k: v for k, v in d.items() if k != "say"}
                 self.wfile.write(json.dumps(first, ensure_ascii=False).encode() + b"\n")
                 self.wfile.flush()
                 for s in more:
@@ -446,6 +581,7 @@ def main():
                     "upload_s": round(t1 - t0, 2), "stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
                     "tts_s": round(t4 - t3, 2), "heard": heard, "persona": pid, "decision": d, "actions": actions,
                     "screen": state["screen"], "cached_voice": voices.cached(pid, d["say"])}
+            turn["models"] = models_used(d, typed, pid, turn["cached_voice"])
             turn["first_audio_s"] = round(t4 - t1, 2)  # end of upload to the first spoken audio ready
             turn["total_s"] = round(time.time() - t1, 2)
             log.info(json.dumps(turn, ensure_ascii=False))
