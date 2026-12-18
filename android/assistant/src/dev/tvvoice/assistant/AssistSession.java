@@ -84,7 +84,7 @@ public class AssistSession extends VoiceInteractionSession {
     }
 
     private volatile int reshows;
-    private volatile String lastStatus = "Listening…";
+    private volatile String lastStatus = "One sec…";
 
     @Override public void onShow(Bundle args, int flags) {
         super.onShow(args, flags);
@@ -101,7 +101,7 @@ public class AssistSession extends VoiceInteractionSession {
         Log.i(Config.TAG, "session shown");
         AudioRecord old = recording;
         if (old != null) try { old.stop(); } catch (Exception ignored) { }
-        show("Listening…");
+        show("One sec…");  // "Listening…" once the remote's mic is live (record): speech before that is lost
         Runnable job = this::turn;
         Thread t = new Thread(job, "voice-turn");
         turnThread = t;
@@ -179,7 +179,7 @@ public class AssistSession extends VoiceInteractionSession {
     /** Like other assistants: pause or duck what the TV plays while listening, so the remote mic hears the user. */
     private void quietTv(boolean on) {
         AudioManager am = getContext().getSystemService(AudioManager.class);
-        if (on) {
+        if (on && listenFocus == null) {
             listenFocus = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_EXCLUSIVE)
                     .setAudioAttributes(new AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ASSISTANT)
                             .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build()).build();
@@ -190,8 +190,9 @@ public class AssistSession extends VoiceInteractionSession {
         }
     }
 
+    /** The TV is quieted (record) only once the remote's mic is live: asking Netflix for audio focus first
+     *  seemed to hold the mic back ~1 s (18 Dec). */
     private void turn() {
-        quietTv(true);
         try { buttonTurn(); } finally { quietTv(false); }
     }
 
@@ -201,21 +202,30 @@ public class AssistSession extends VoiceInteractionSession {
             fail("Voice server not set. Run: tools/tv-assistant.sh server http://HOST:8765", "not_set");
             return;
         }
+        // Recording starts at once; connecting to the server (and reading the TV's state, ~0.4 s while Netflix
+        // plays) runs beside it. The audio waits in the Tee until the connection is open.
+        Tee tee = new Tee();
+        HttpURLConnection[] opened = new HttpURLConnection[1];
+        Thread connector = new Thread(() -> {
+            try {
+                HttpURLConnection c = open(true);
+                tee.attach(c.getOutputStream());
+                opened[0] = c;
+            } catch (Exception e) {
+                Log.e(Config.TAG, "server unreachable", e);
+            }
+        }, "connect");
+        connector.start();
         HttpURLConnection conn;
-        Tee tee;
-        try {
-            // Connecting first doubles as the health check: if the server is down, say so before the user talks.
-            conn = open(true);
-            tee = new Tee(conn.getOutputStream());
-        } catch (Exception e) {
-            Log.e(Config.TAG, "server unreachable", e);
-            fail("Voice server is offline. Check the Pi.", "offline");
-            return;
-        }
         try {
             boolean spoke;
-            Log.i(Config.TAG, "connected, recording");
-            try { spoke = record(tee); } finally { tee.close(); }
+            Log.i(Config.TAG, "recording");
+            try { spoke = record(tee); } finally { connector.join(3000); tee.close(); }
+            conn = opened[0];
+            if (conn == null) {
+                if (current()) fail("Voice server is offline. Check the Pi.", "offline");
+                return;
+            }
             if (!current()) {  // a newer press took over: drop this one silently
                 conn.disconnect();
                 Log.i(Config.TAG, "turn replaced by a newer press");
@@ -360,21 +370,24 @@ public class AssistSession extends VoiceInteractionSession {
     /** Sends audio to the server while keeping a copy for one retry; a broken upload keeps recording into the copy. */
     private static final class Tee extends OutputStream {
         final ByteArrayOutputStream buffer = new ByteArrayOutputStream(Config.RATE * 2 * 6);
-        private final OutputStream out;
+        private OutputStream out;  // null until the server connection is open: until then audio is only kept
         private boolean broken;
 
-        Tee(OutputStream out) { this.out = out; }
+        /** The connection is open: send what was recorded so far, then stream. */
+        synchronized void attach(OutputStream o) {
+            try { buffer.writeTo(o); out = o; } catch (java.io.IOException e) { out = o; broken = true; }
+        }
 
         @Override public void write(int b) throws java.io.IOException { write(new byte[]{(byte) b}, 0, 1); }
 
-        @Override public void write(byte[] b, int off, int len) {
+        @Override public synchronized void write(byte[] b, int off, int len) {
             buffer.write(b, off, len);
-            if (broken) return;
+            if (out == null || broken) return;
             try { out.write(b, off, len); } catch (java.io.IOException e) { broken = true; }
         }
 
-        @Override public void close() {
-            try { out.close(); } catch (java.io.IOException ignored) { }
+        @Override public synchronized void close() {
+            if (out != null) try { out.close(); } catch (java.io.IOException ignored) { }
         }
     }
 
@@ -390,16 +403,23 @@ public class AssistSession extends VoiceInteractionSession {
                     AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT, Config.RATE * 2);
             recording = rec;
             try {
+                long tStart = System.currentTimeMillis();
                 rec.startRecording();
+                long startMs = System.currentTimeMillis() - tStart;
                 // The remote service registers its audio route only after it sees this recording start,
                 // so the first recording of a press usually lands on the built-in mic. Restart it once
                 // the route exists. Remote audio arrives as REMOTE_SUBMIX.
                 int dev = routedType(rec, 250);
                 if (dev != AudioDeviceInfo.TYPE_REMOTE_SUBMIX && attempt < MAX_ATTEMPTS) {
-                    Log.i(Config.TAG, "attempt " + attempt + " routed to device " + dev + ", waiting for remote route");
+                    Log.i(Config.TAG, "attempt " + attempt + " routed to device " + dev + ", waiting for remote route"
+                            + " (start " + startMs + "ms, " + (System.currentTimeMillis() - shownAt) + "ms after press)");
                     Thread.sleep(150);
                     continue;
                 }
+                Log.i(Config.TAG, "mic live: attempt " + attempt + " device " + dev + " start " + startMs + "ms, "
+                        + (System.currentTimeMillis() - shownAt) + "ms after press");
+                setStatus("Listening…");
+                quietTv(true);
                 byte[] buf = new byte[FRAME * 2];
                 ByteBuffer bb = ByteBuffer.wrap(buf).order(ByteOrder.LITTLE_ENDIAN);
                 int ms = 0, silentMs = 0, zeroMs = 0;

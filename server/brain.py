@@ -197,7 +197,9 @@ FILLER = set("kar karo karna kardo do de dena search dhundo dhoondo dhundho play
              "ke wala wali show movie video song gaana gaane".split()) - {"gaane", "gaana", "song"}
 # A chat reply must not claim an action: chat means nothing happened on the TV.
 CLAIMS = re.compile(r"\b(search(?:ing|ed)?|open(?:ing|ed)?|playing|pulling up|launch(?:ing|ed)?|turn(?:ing|ed)|"
-                    r"cranking|switch(?:ing|ed)|coming right up|here you go|done)\b", re.I)
+                    r"cranking|switch(?:ing|ed)|coming right up|here you go|done|"
+                    r"adjust(?:ing|ed)|increas(?:ing|ed)|decreas(?:ing|ed)|brighten(?:ing|ed)|dimm(?:ing|ed)|"
+                    r"lower(?:ing|ed)|rais(?:ing|ed)|pump(?:ing|ed) up)\b", re.I)
 
 
 def heard_ratio(query: str, text: str) -> float:

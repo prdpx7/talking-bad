@@ -41,8 +41,12 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
   only after it sees a recording start, so the first recording of a press lands on the built-in
   mic. The app checks the routed device and restarts the recording until it is
   `TYPE_REMOTE_SUBMIX`. Details: `remote-audio.md`.
+- Recording starts at the press. Connecting to the server and reading the TV's state run beside it, and the
+  audio waits in a buffer until the connection is open. The pill says "One sec…" until the remote's mic
+  is live, then "Listening…": on Netflix the mic took ~1.5-2 s after the press on 18 Dec, and words said
+  before it were lost. TV audio is quieted (audio focus) at that moment, not before.
 - End of speech is detected on the TV (RMS threshold, adaptive noise floor, 8 s cap). TV audio
-  ducks while listening and while the reply plays.
+  ducks while the reply plays.
 - Audio is streamed while the user speaks (chunked HTTP). The reply streams back as NDJSON
   (`docs/specs/app-actions.md`): actions and the first sentence first, then each further
   sentence, played as it arrives.
