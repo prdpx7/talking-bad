@@ -609,6 +609,12 @@ class Brain:
             messages = [{"role": "system", "content": self.prompt(pid, apps, state)}, *self.examples(pid),
                         *history[-2 * HISTORY:], {"role": "user", "content": text}]
         out = self._ask(messages, schema, 0.2 if self.compact else 0.5)
+        if out["action"] in MOVES and not set(re.findall(r"[a-z']+", text.lower())) <= NAV_WORDS:
+            # The brain pressed a key for a sentence that is not a move ("are you up?" -> up, 18 Dec): talk instead.
+            log.info("move %s for %r: chat instead", out["action"], text)
+            if self.chat_model and self.compact:
+                return {"action": "chat", "app": "", "level": 0, "query": "", "say": "", "chat_model": True}
+            out = {**out, "action": "chat", "say": (self.personas[pid].get("lines", {}).get("none") or ["Say again?"])[0]}
         if out.get("chat_model"):
             return out
         said = out["say"].lower().strip(" .!?")
@@ -695,12 +701,18 @@ class Brain:
         return out
 
 
-# Apps whose search page opens from a link; the rest are searched by finding their Search button.
-# Search pages that open straight from a link (checked on a Google TV, 2026-12-12). Apps drawing their own UI
-# (Netflix, Prime) expose no Search button to accessibility, so a link is the only way in.
+# D-pad moves, and the only words a sentence may have for the brain's move to count ("go up", "neeche do baar").
+MOVES = {"up", "down", "left", "right"}
+NAV_WORDS = MOVES | {"go", "move", "press", "scroll", "the", "one", "two", "three", "once", "twice", "times", "more",
+                     "again", "please", "and", "then", "a", "bit", "little", "side", "focus", "upar", "neeche",
+                     "niche", "baaye", "daaye", "aur", "ek", "do", "teen", "baar", "thoda", "karo", "kar", "jao", "ok",
+                     "okay", "now"}
 # Apps that take a title by name through an intent (SearchManager.QUERY = the title). Starfish plays the library
 # match; Jellyfin opens its search with the results.
 TITLE_INTENTS = {"Starfish": "dev.starfish.tv.action.PLAY", "Jellyfin": "android.intent.action.SEARCH"}
+# Apps whose search page opens from a link; the rest are searched by finding their Search button.
+# Search pages that open straight from a link (checked on a Google TV, 2026-12-12). Apps drawing their own UI
+# (Netflix, Prime) expose no Search button to accessibility, so a link is the only way in.
 SEARCH_LINKS = {"JioHotstar": "https://www.hotstar.com/in/explore?search_query={q}",
                 "Netflix": "nflx://www.netflix.com/search?q={q}",
                 "Prime Video": "https://app.primevideo.com/search?phrase={q}",

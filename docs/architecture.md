@@ -61,6 +61,9 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 - X-TV-State sends the installed apps, the foreground app, the volume and, from the media
   session, what is playing and where.
 - Errors in an action are caught (`Throwable`), so a failing action never stops the assistant.
+- The app's own lines (no speech heard, server offline, an action failed) are pre-rendered in each character's
+  cloned voice (`voice/teacher/render_app_lines.py`, `res/raw/NAME_PERSONA.wav`). The app plays them in the voice
+  of the character that answered the last turn.
 - Test hook: `am start -n dev.tvvoice.assistant/.ConfigActivity --es run '<JSON action list>'`
   runs actions from adb (fixed action types only).
 
@@ -83,7 +86,9 @@ A turn:
    next and previous episode, stop, skip intro, brightness. A negated command ("not on
    YouTube", "netflix mat kholo") is never taken: it goes to the model. Parsed commands answer
    in 0.2-0.7 s.
-5. Brain: a fine-tuned LFM2.5-350M on llama-server picks one action as compact JSON. The fixed
+5. Brain: a fine-tuned LFM2.5-350M on llama-server picks one action as compact JSON. A d-pad move it picks
+   counts only when every word of the sentence is a move word ("go up", "neeche do baar"); otherwise the turn
+   goes to chat ("are you up?" pressed up on 18 Dec). The fixed
    part of its prompt is cached in a saved slot; a turn reads only the changing tail. When it
    picks `chat`, generation stops at once and the chat model answers.
 6. Chat (`chat.py`): LFM2.5-1.2B-Instruct, one llama-server slot per character

@@ -198,7 +198,7 @@ public class AssistSession extends VoiceInteractionSession {
     private void buttonTurn() {
         long t0 = System.currentTimeMillis();
         if (Config.server(getContext()).isEmpty()) {
-            fail("Voice server not set. Run: tools/tv-assistant.sh server http://HOST:8765", R.raw.not_set);
+            fail("Voice server not set. Run: tools/tv-assistant.sh server http://HOST:8765", "not_set");
             return;
         }
         HttpURLConnection conn;
@@ -209,7 +209,7 @@ public class AssistSession extends VoiceInteractionSession {
             tee = new Tee(conn.getOutputStream());
         } catch (Exception e) {
             Log.e(Config.TAG, "server unreachable", e);
-            fail("Voice server is offline. Check the Pi.", R.raw.offline);
+            fail("Voice server is offline. Check the Pi.", "offline");
             return;
         }
         try {
@@ -225,7 +225,7 @@ public class AssistSession extends VoiceInteractionSession {
             if (!spoke) {
                 conn.disconnect();
                 setStatus("Didn't hear anything");
-                say(R.raw.no_speech);
+                say("no_speech");
                 finishSoon(1500);
                 return;
             }
@@ -247,6 +247,7 @@ public class AssistSession extends VoiceInteractionSession {
             JSONObject r = rep.first;
             long tResp = System.currentTimeMillis();
             String heard = r.optString("heard");
+            if (!r.optString("persona").isEmpty()) persona = r.optString("persona");
             JSONObject voice = r.optJSONObject("voice");
             String say0 = voice == null ? "" : voice.optString("text");
             Log.i(Config.TAG, "heard='" + heard + "' say='" + say0 + "' actions=" + r.optJSONArray("actions")
@@ -263,7 +264,7 @@ public class AssistSession extends VoiceInteractionSession {
                     int failed = Actions.run(ctx, actions);
                     if (failed > 0 && me == turnThread) {
                         show(shown + "\nCouldn't do that on this screen.");
-                        say(R.raw.cant_here);
+                        say("cant_here");
                     }
                 }, "actions");
                 acts.start();
@@ -289,13 +290,13 @@ public class AssistSession extends VoiceInteractionSession {
             finishSoon(1200);
         } catch (java.net.SocketTimeoutException t) {
             Log.e(Config.TAG, "server too slow", t);
-            fail("Voice server is too slow right now. Try again.", R.raw.slow);
+            fail("Voice server is too slow right now. Try again.", "slow");
         } catch (MicException t) {
             Log.e(Config.TAG, "mic failed", t);
-            fail("Mic not ready, press again", R.raw.mic);
+            fail("Mic not ready, press again", "mic");
         } catch (Throwable t) {
             Log.e(Config.TAG, "turn failed", t);
-            fail("Couldn't reach the voice server. Try again.", R.raw.unreachable);
+            fail("Couldn't reach the voice server. Try again.", "unreachable");
         }
     }
 
@@ -329,7 +330,7 @@ public class AssistSession extends VoiceInteractionSession {
     }
 
     /** Shows the problem and says it in the default character's voice (clips built into the app), then hides. */
-    private void fail(String msg, int clip) {
+    private void fail(String msg, String clip) {
         setStatus(msg);
         say(clip);
         finishSoon(3000);
@@ -337,9 +338,18 @@ public class AssistSession extends VoiceInteractionSession {
 
     private final Object speaking = new Object();
 
-    /** Plays one of the app's own lines (res/raw, rendered in the default character's cloned voice). */
-    private void say(int clip) {
-        try (InputStream in = getContext().getResources().openRawResource(clip)) {
+    /** The character that answered the last turn: the app's own lines use its voice (characters are sticky).
+     *  Empty until the first reply, and after the app restarts: the default character. */
+    static volatile String persona = "";
+
+    /** Plays one of the app's own lines (res/raw): NAME_PERSONA.wav in the last character's cloned voice, else
+     *  NAME.wav in the default character's. */
+    private void say(String clip) {
+        android.content.res.Resources res = getContext().getResources();
+        String pkg = getContext().getPackageName();
+        int id = persona.matches("[a-z]+") ? res.getIdentifier(clip + "_" + persona, "raw", pkg) : 0;
+        if (id == 0) id = res.getIdentifier(clip, "raw", pkg);
+        try (InputStream in = res.openRawResource(id)) {
             byte[] wav = readAll(in);
             synchronized (speaking) { play(wav); }
         } catch (Exception e) {
