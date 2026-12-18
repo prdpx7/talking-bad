@@ -53,7 +53,12 @@ TOOLS = {
             "- select (press OK on the focused item: click, choose, isko chala), up, down, left, right (move focus; "
             "set level to how many times, default 1). neeche = down, upar = up, next/agla/aage = right, "
             "previous/pichla/peeche = left"),
-    "playback": (["pause", "play", "home", "back", "power_off"], "- pause, play, home, back, power_off (the TV)"),
+    "playback": (["pause", "play", "stop", "next", "previous", "skip_intro", "seek", "seek_to", "home", "back",
+                  "power_off"],
+                 "- pause, play, stop, next (next episode or track), previous, skip_intro (press Skip Intro or Skip "
+                 "Recap), home, back, power_off (the TV)\n"
+                 "- seek: jump within what is playing (set level to seconds, negative to go back; query \"play\" "
+                 "to resume playing after), seek_to: go to a time from the start (set level to seconds)"),
     "web": (["web_search"], "- web_search: a question about facts you may not know or that change: scores, news, "
                             "weather, release dates, ratings, cast, \"is X good\" (set query to a short web search). "
                             "Not for playing things."),
@@ -75,6 +80,13 @@ TOOLS = {
                    "cinema, vivid, standard, game)"),
 }
 TV_TOOLS = ["apps", "search", "volume", "nav", "playback", "web"]
+# The tool lines the 350M brain (lfm350c5b) was trained on: it keeps seeing exactly these. The one-model brain
+# (onebrain.py) reads TOOLS.
+LEGACY_LINES = {"playback": "- pause, play, home, back, power_off (the TV)"}
+
+
+def tool_line(group: str) -> str:
+    return LEGACY_LINES.get(group, TOOLS[group][1])
 ACTIONS = [a for g in TOOLS.values() for a in g[0]] + ["chat"]
 VOLUME = "cmd media_session volume --stream 3"
 # Hindi words that must not appear in a spoken reply (replies are English only).
@@ -291,7 +303,7 @@ class Brain:
 
     def prompt(self, pid: str, apps: list[str], state: dict, tools: list[str] | None = None) -> str:
         p = self.personas[pid]
-        lines = "\n".join(TOOLS[t][1] for t in (tools or self.tools))
+        lines = "\n".join(tool_line(t) for t in (tools or self.tools))
         return (
             f"You are the voice of a TV at home. You speak as {p['prompt']}\n"
             "The user talks in English, Hindi or Hinglish. Always answer in English.\n"
@@ -311,7 +323,7 @@ class Brain:
         changing part last (persona, screen, volume, recap), so llama-server reuses the cached prefix and
         reads only the tail on each turn."""
         enabled = set(tools or self.tools)
-        lines = "\n".join(TOOLS[t][1] for t in TOOLS if t in enabled)
+        lines = "\n".join(tool_line(t) for t in TOOLS if t in enabled)
         p = self.personas[pid]
         return (
             "You are the voice of a TV at home. The user talks in English, Hindi or Hinglish.\n"
@@ -522,6 +534,8 @@ class Brain:
         key = {"volume_set": "volume_set", "open_app": "open_app", "search": "search"}.get(out["action"], out["action"])
         if out["action"] in ("select", "up", "down", "left", "right"):
             key = "nav"
+        if out["action"] != "chat" and key not in lines and "nav" in lines:
+            key = "nav"  # actions with no prepared lines of their own (seek, next, brightness): a short "done" line
         if out["action"] != "chat" and key in lines:
             out["say"] = random.choice(lines[key]).format(app=out.get("app") or "it", level=out.get("level", 0),
                                                           query=out.get("query") or "that")
@@ -534,6 +548,22 @@ class Brain:
             cut = re.sub(re.escape(phrase), "", out["say"], flags=re.I).strip(" ,")
             out["say"] = cut if len(cut) > 3 else out["say"]
         self.timeline = (self.timeline + [(now, pid, text, dict(out))])[-50:]
+        return out
+
+    def decide_fast(self, pid: str, text: str, apps: list[str]) -> dict | None:
+        """Only the fast command parser, with the persona's prepared line as `say`; None if it does not match."""
+        text = clean_text(text, self.mishears)
+        got = commands.parse(text, {a: [n.lower() for n in self.spoken_names(a)] for a in apps}, self.titles)
+        if not got:
+            return None
+        if got["query"]:
+            got["query"] = self.titles.get(commands.key(got["query"])) or got["query"].title()
+        out = check_slots({**got, "say": "", "parsed": True}, text, apps)
+        lines = self.personas[pid].get("lines", {})
+        key = "nav" if out["action"] in ("select", "up", "down", "left", "right") else out["action"]
+        import random
+        out["say"] = random.choice(lines.get(key) or lines.get("open_app") or ["Done."]).format(
+            app=out.get("app") or "it", level=out.get("level", 0), query=out.get("query") or "that")
         return out
 
     def _decide(self, pid: str, text: str, apps: list[str], state: dict) -> dict:
@@ -812,8 +842,14 @@ def plan_actions(d: dict, apps: dict[str, str]) -> list[dict]:
         return [{"type": "volume", "set": max(0, min(100, level))}]
     if a in ("mute", "unmute"):
         return [{"type": "mute", "on": a == "mute"}]
-    if a in ("pause", "play"):
+    if a in ("pause", "play", "stop", "next", "previous"):
         return [{"type": "media", "key": a}]
+    if a == "skip_intro":
+        return [{"type": "click_text", "text": "Skip", "package": ""}]
+    if a == "seek" and level:
+        return [{"type": "seek", "by_s": max(-36000, min(36000, level)), "play": q.lower() == "play"}]
+    if a == "seek_to":
+        return [{"type": "seek", "to_s": max(0, min(36000, level)), "play": q.lower() == "play"}]
     if a in ("select", "up", "down", "left", "right"):
         return [{"type": "key", "key": a, "repeat": 1 if a == "select" else max(1, min(10, level or 1))}]
     if a in ("home", "back"):

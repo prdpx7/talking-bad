@@ -20,20 +20,26 @@ log = logging.getLogger("chat")
 
 RULES = ("You are the voice of the TV in a home in India. The user speaks English or Hinglish. Reply in English only.\n"
          "No emojis. Plain spoken dialogue only. Max 2 short sentences.\n"
-         "Stay in character. Use the conversation so far: if asked what you or the user said earlier, say it exactly.\n"
+         "Stay in character. You remember everything said in this conversation.\nNo stage directions, no actions in words.\n"
          "In this chat you cannot control the TV: never claim you opened, played or changed anything.\n"
-         "To suggest something to watch, name one real title.")
-FORGET_AFTER_S = 600   # a quiet gap this long starts a fresh conversation
-MAX_TURNS = 8          # user+assistant pairs kept; past this, restart with the last KEEP pairs
-KEEP = 2
+         "To suggest something to watch, name one real title in double quotes, like \"Dangal\".")
+FORGET_AFTER_S = 1800  # a quiet gap this long starts a fresh conversation
+MAX_TURNS = 100        # user+assistant pairs kept (~4k tokens); past this, restart with the last KEEP pairs
+KEEP = 40
 MAX_SENTENCES = 2
 SAMPLING = {"temperature": 0.1, "top_k": 50, "repeat_penalty": 1.05}  # Liquid AI's settings for LFM2.5
 SENTENCE_END = re.compile(r"^(.{8,}?[.!?]+[\"')\]]*)\s+")
+RECALL = re.compile(r"\b(first|last|earlier|before|ago|remember|again|recommend\w*|suggest\w*|played|said|asked|told|which|what)\b",
+                    re.I)  # a question that may need tonight's titles
+TITLE = re.compile(r'"([^"]{2,40}?)[.,!?]?"')  # a quoted title, not a quoted sentence
+QUOTES = str.maketrans({"\u2019": "'", "\u2018": "'", "\u201c": '"', "\u201d": '"'})
 NOT_SPOKEN = re.compile(r"[^\w\s.,!?'\"-]")  # emoji, markdown, symbols the voice cannot say
 
 
 def clean(text: str) -> str:
-    return re.sub(r"\s+", " ", NOT_SPOKEN.sub("", text.replace("*", ""))).strip()
+    text = text.translate(QUOTES)
+    text = re.sub(r"\s*[\u2013\u2014]\s*|\s+-\s+", ", ", text.replace("*", ""))  # a dash is a pause, not a join
+    return re.sub(r"\s+", " ", NOT_SPOKEN.sub("", text)).strip()
 
 
 class Chat:
@@ -47,22 +53,35 @@ class Chat:
         self.last: dict[str, float] = {pid: 0.0 for pid in personas}
         self.fresh: dict[str, bool] = {pid: True for pid in personas}  # next request restores the system slot
         self.saved: dict[str, str] = {}
+        self.suggested: dict[str, list[str]] = {pid: [] for pid in personas}  # titles each persona suggested
+        self.played: list[str] = []  # titles the TV put on
         self.slot_dir_ok = slot_dir_ok
 
     def system(self, pid: str) -> str:
         return f"You are {self.personas[pid]['prompt']}\n{RULES}"
 
     def prefix(self, pid: str) -> list[dict]:
-        """System prompt plus the persona's example exchanges as real turns (a small model copies a turn format
-        far better than a description of one). Fixed per persona, so it lives in the saved slot."""
-        ex = [m for u, a in self.personas[pid].get("chat_examples", [])
-              for m in ({"role": "user", "content": u}, {"role": "assistant", "content": a})]
-        return [{"role": "system", "content": self.system(pid)}, *ex]
+        """The system prompt, with the persona's example replies as plain lines. Not as user/assistant turns: the
+        model then takes them for things said tonight ("your last question was about pizza"). Fixed per persona,
+        so it lives in the saved slot."""
+        ex = self.personas[pid].get("chat_examples", [])
+        text = self.system(pid)
+        if ex:  # each line with what it answers: a bare line gets reused for any question
+            text += ("\nHow you talk, for style only. These were never said in this conversation; never repeat them "
+                     "word for word:\n" + "\n".join(f'- to "{u}": {a}' for u, a in ex))
+        return [{"role": "system", "content": text}]
 
     def _post(self, path: str, body: dict, timeout: float = 30) -> dict:
         req = urllib.request.Request(self.url + path, json.dumps(body).encode(), {"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read() or b"{}")
+
+    def _model(self) -> str:
+        """The served model file: part of the slot file name, so one model never loads another's saved state."""
+        if not getattr(self, "_model_path", ""):
+            with urllib.request.urlopen(self.url + "/props", timeout=10) as r:
+                self._model_path = json.loads(r.read()).get("model_path", "")
+        return self._model_path
 
     def _restore(self, pid: str) -> None:
         """Loads the persona's system prompt into its slot from disk, saving it the first time."""
@@ -74,7 +93,7 @@ class Chat:
             prompt = self._post("/apply-template", {"messages": msgs})["prompt"]
             prefix = prompt[:prompt.rfind("\x01")]
             prefix = prefix[:prefix.rfind("<|im_start|>")] if "<|im_start|>" in prefix else prefix
-            name = f"chat-{pid}-" + hashlib.sha1(prefix.encode()).hexdigest()[:12] + ".bin"
+            name = f"chat-{pid}-" + hashlib.sha1((self._model() + prefix).encode()).hexdigest()[:12] + ".bin"
             if self.saved.get(pid) != name:
                 try:
                     self._post(f"/slots/{slot}?action=restore", {"filename": name})
@@ -103,11 +122,26 @@ class Chat:
             self.fresh[pid] = True
         if not h:
             self.fresh[pid] = True
+            self.suggested[pid].clear()
         return h
 
-    def note(self, pid: str, user: str, said: str) -> None:
+    def facts(self, pid: str, text: str) -> str:
+        """Tonight's titles, added to a question that may ask about them. A 1.2B model often picks the wrong one
+        out of a long chat; a short list next to the question it reads well."""
+        if not RECALL.search(text) or not (self.suggested[pid] or self.played):
+            return ""
+        out = []
+        if self.suggested[pid]:
+            out.append("you suggested, in order: " + ", ".join(self.suggested[pid]))
+        if self.played:
+            out.append("the TV played, in order: " + ", ".join(self.played))
+        return " (Facts: " + "; ".join(out) + ".)"
+
+    def note(self, pid: str, user: str, said: str, played: str = "") -> None:
         """A command turn (handled without this model), so chat knows what happened."""
         h = self._turns(pid)
+        if played:
+            self.played.append(played)
         h += [{"role": "user", "content": user}, {"role": "assistant", "content": said}]
         self.last[pid] = time.time()
 
@@ -118,6 +152,7 @@ class Chat:
         if self.fresh[pid]:
             self._restore(pid)
             self.fresh[pid] = False
+        text += self.facts(pid, text)
         msgs = [*self.prefix(pid), *h, {"role": "user", "content": text}]
         body = {"messages": msgs, "id_slot": self.slots[pid], "cache_prompt": True, "stream": True,
                 "max_tokens": 60, **SAMPLING}
@@ -143,4 +178,7 @@ class Chat:
         if sent < MAX_SENTENCES and clean(buf):
             yield clean(buf)
         h += [{"role": "user", "content": text}, {"role": "assistant", "content": full.strip()}]
+        for t in TITLE.findall(full.translate(QUOTES)):
+            if len(t.split()) <= 6 and t not in self.suggested[pid]:
+                self.suggested[pid].append(t)
         self.last[pid] = time.time()

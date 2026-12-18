@@ -51,12 +51,57 @@ def key(title: str) -> str:
     return re.sub(r"[^a-z0-9]", "", title.lower())
 
 
+# Negation (English and Hindi): the parser leaves these to the model. Not "na": "chala na" means "do play it".
+NEGATION = re.compile(r"\b(?:not|don'?t|do not|dont|never|mat|nahi|nahin|nai|band mat|why (?:are|did) you)\b")
+UNIT = {"second": 1, "seconds": 1, "sec": 1, "secs": 1, "s": 1, "minute": 60, "minutes": 60, "min": 60, "mins": 60,
+        "minat": 60, "hour": 3600, "hours": 3600, "hr": 3600, "hrs": 3600, "ghanta": 3600, "ghante": 3600}
+DURATION = r"((?:(?:\d{1,3}|\w+) (?:hours?|hrs?|ghant[ae]|minutes?|mins?|minat|seconds?|secs?|s)\s*(?:and\s*)?)+)"
+FWD = r"(?:skip ahead|skip forward|fast forward|jump ahead|go ahead|move ahead|aage karo|aage badhao|forward|skip|aage|ahead|badhao)"
+BACK = r"(?:back|go back|rewind|peeche|piche|pichhe|jump back|move back|peeche karo|wapas)"
+THEN_PLAY = r"(?:\s+(?:and|then|aur|phir)\s+(?:then\s+)?(?:play|resume|chalao|chala do|play karo))"
+
+
+def duration(text: str) -> int | None:
+    """Seconds in "1 hour 5 minutes", "das minute", "30 sec"; None if a number is not understood."""
+    total = 0
+    for n, u in re.findall(r"(\d{1,3}|\w+) (hours?|hrs?|ghant[ae]|minutes?|mins?|minat|seconds?|secs?|s)\b", text):
+        k = number(n)
+        if k is None:
+            return None
+        total += k * UNIT.get(u, UNIT.get(u.rstrip("s"), 60))
+    return total or None
+
+
+def seek(t: str) -> tuple[str, int, bool] | None:
+    """("seek", signed seconds, then_play) or ("seek_to", seconds, then_play) for a seek request, else None."""
+    play = bool(re.search(THEN_PLAY + r"$", t))
+    t = re.sub(THEN_PLAY + r"$", "", t).strip()
+    t = re.sub(r"^(?:please |can you |video |movie )|(?: please| karo| kar do| kardo| do)$", "", t).strip()
+    if re.fullmatch(r"(?:start|play|chalao|restart)? ?(?:it |this )?(?:from|over from)? ?(?:the )?(?:beginning|start|shuru se)"
+                    r"(?: (?:chalao|karo|se))?|shuru se(?: chalao| karo| lagao)?|restart(?: it| the (?:movie|video|episode))?", t):
+        return ("seek_to", 0, True)
+    m = (re.fullmatch(rf"(?:{FWD}) (?:by )?{DURATION}(?: {FWD})?", t) or re.fullmatch(rf"{DURATION} (?:{FWD})", t))
+    if m:
+        s = duration(m.group(1))
+        return ("seek", s, play) if s else None
+    m = (re.fullmatch(rf"(?:{BACK}) (?:by )?{DURATION}(?: {BACK})?", t) or re.fullmatch(rf"{DURATION} (?:{BACK})", t))
+    if m:
+        s = duration(m.group(1))
+        return ("seek", -s, play) if s else None
+    m = re.fullmatch(rf"(?:go to|jump to|seek to|skip to|move to|le jao|pe jao|par jao) {DURATION}(?: (?:pe|par|mark))?"
+                     rf"|{DURATION} (?:pe|par) (?:le jao|jao|chalo)", t)
+    if m:
+        s = duration(m.group(1) or m.group(2))
+        return ("seek_to", s, play) if s is not None else None
+    return None
+
+
 def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset()) -> dict | None:
     """text: what was heard, persona name already removed. apps: label -> spoken names (lowercase).
     titles: known titles as key(title); "TITLE lagao" is taken only for these ("ac lagao" is not a title).
     Returns a decision {action, app, level, query} or None (not sure: ask the LLM)."""
     t = norm(text)
-    if not t:
+    if not t or NEGATION.search(t):  # "not on YouTube", "netflix mat kholo": never act on a negated command here
         return None
     d = lambda a, app="", level=0, query="": {"action": a, "app": app, "level": level, "query": query}  # noqa: E731
 
@@ -76,6 +121,17 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
     if re.fullmatch(r"unmute(?: (?:karo|kar|kar do))?", t):
         return d("unmute")
 
+    # picture
+    br = r"(?:brightness|roshni|light|screen brightness)"
+    if re.fullmatch(rf"(?:{br}\s+(?:up|badhao|badha do|zyada|increase)|(?:increase|raise)(?: the)? {br}|brighter){DO}", t):
+        return d("brightness_up")
+    if re.fullmatch(rf"(?:{br}\s+(?:down|kam|kam karo|kam kar do|ghatao|decrease|reduce)|(?:decrease|reduce|lower)(?: the)? {br}|"
+                    rf"darker|dim(?: the)?(?: screen)?){DO}", t):
+        return d("brightness_down")
+    m = re.fullmatch(rf"(?:set )?{br}(?: to)? (\d{{1,3}}|\w+)(?: (?:pe|par|percent))?(?: (?:karo|kar|kar do|rakho|set karo))?", t)
+    if m and number(m.group(1)) is not None and 0 <= number(m.group(1)) <= 100:
+        return d("brightness_set", level=number(m.group(1)))
+
     # moves
     for action, word in (("up", UP), ("down", DOWN), ("left", LEFT), ("right", RIGHT)):
         m = (re.fullmatch(rf"(?:(\w+) (?:baar|bar|times|time|dafa) )?{word}{GO}", t)
@@ -89,7 +145,20 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
     if re.fullmatch(r"(?:click|select|ok|enter)(?: (?:karo|kar|kar do|isko|it|this))*|(?:ok )?dabao|ok press karo|isko chala(?:o| do)?", t):
         return d("select", level=1)
 
-    # playback
+    # playback: seek ("skip 10 minutes", "30 second peeche", "go to 1 hour 5 minutes", "start from the beginning")
+    sk = seek(t)
+    if sk:
+        return d(sk[0], level=sk[1], query="play" if sk[2] else "")
+    if re.fullmatch(r"(?:play |go to |chalao |lagao )?(?:the )?(?:next|agla|agli) (?:episode|ep|part|song|track|video)"
+                    r"(?: (?:chalao|lagao|play karo|karo|please))?|skip (?:this )?(?:episode|song|track)|next(?: one)?", t):
+        return d("next")
+    if re.fullmatch(r"(?:play |go to )?(?:the )?(?:previous|pichla|pichli|last) (?:episode|ep|part|song|track|video)"
+                    r"(?: (?:chalao|lagao|play karo|karo|please))?", t):
+        return d("previous")
+    if re.fullmatch(r"stop(?: (?:playing|the video|the movie|karo|kar do))?|band karo video", t):
+        return d("stop")
+    if re.fullmatch(r"skip (?:the )?(?:intro|recap|credits|opening)(?: (?:karo|please))?|intro skip karo", t):
+        return d("skip_intro")
     if re.fullmatch(r"pause(?: (?:karo|kar|kar do|it|the video))?|ruko|ruk jao|ek minute ruko|stop it|hold on", t):
         return d("pause")
     if re.fullmatch(r"resume|play karo|chalu karo|chalu kar|continue(?: playing)?|play(?: it)? again|unpause", t):
