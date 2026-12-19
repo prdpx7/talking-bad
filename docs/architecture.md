@@ -78,8 +78,12 @@ One Python process (`ThreadingHTTPServer`) plus llama-server processes, as user 
 
 A turn:
 
-1. Speech-to-text: Moonshine base, fine-tuned on real turns (0.15-0.5 s). Phrases a model
-   invents on silence are dropped.
+1. Speech check, then speech-to-text. Silero VAD (onnxruntime, `VAD=<model path>`) counts 32 ms speech
+   frames; a clip with fewer than 3 is silence: no speech-to-text, no brain, action `none` and the
+   character's "say again" line, and the turn stays out of the chat history. Speech-to-text writes words
+   for silence ("So", "Nah"), so the check runs on the audio (on 109 clips from real use: silent clips had
+   at most 1 speech frame, the shortest real word 4). Then Moonshine base, fine-tuned on real turns
+   (0.15-0.5 s). Phrases a model invents on silence are dropped.
 2. Persona: the earliest character name in the sentence picks who answers and is removed from
    the text; "talk to NAME" switches. The character called last keeps answering until another
    is called (sticky). After a restart, the default persona answers.
@@ -92,15 +96,31 @@ A turn:
    in 0.2-0.7 s.
 5. Brain: a fine-tuned LFM2.5-350M on llama-server picks one action as compact JSON. A d-pad move it picks
    counts only when every word of the sentence is a move word ("go up", "neeche do baar"); otherwise the turn
-   goes to chat ("are you up?" pressed up on 18 Dec). The fixed
+   goes to chat ("are you up?" pressed up on 18 Dec). Likewise select needs a press or choose word ("ok",
+   "click", "ise kholo") and seek a number or a time word, so misheard words ("say my name" heard as
+   "se se inhale") never jump or press. A volume or brightness change needs a sound, picture or direction
+   word, a number, or a change of the same kind just before ("it's raining here" turned the volume down).
+   A search for a phrase with no title in it ("an amazing movie", "any one of them") goes to the chat model,
+   which suggests one; a one-word mishear asks again instead of suggesting a title. The fixed
    part of its prompt is cached in a saved slot; a turn reads only the changing tail. When it
-   picks `chat`, generation stops at once and the chat model answers.
+   picks `chat`, generation stops at once and the chat model answers. The live brain (lfm350c5b) was
+   trained before next, previous, seek, stop and skip intro existed, so its prompt keeps the old playback
+   line; brains trained on the full line (lfm350c6 on) run with `BRAIN_LEGACY=0`. The prompt ends with
+   the recent turns (recap); training rows carry recaps too: follow-ups ("30 more" after a volume change)
+   and unrelated earlier turns to ignore.
 6. Chat (`chat.py`): LFM2.5-1.2B-Instruct, one llama-server slot per character
    (`--parallel 4`, 8k tokens each). Each conversation is append-only: the server reads only
    the new turn, and a fresh conversation restores the character's saved system prompt. It
    keeps up to 100 exchanges and forgets after 30 minutes of quiet. Command turns are written
    into it, title included, so the chat knows what the TV did. Titles suggested and played are
-   added to questions that may ask about them.
+   added to questions that may ask about them. The system prompt carries a short fact sheet of the
+   character's life (`lore` in `personas.toml`) for questions such as "who is your wife?". The rules forbid assistant talk ("I'm here to help"),
+   calling the user by the character's own name, a lead-in without the answer, and suggesting a title the
+   user turned down. Suggestions are English-language titles unless the user asks for Hindi, Bollywood or
+   an Indian actor (Hindi titles sound wrong in the English voices); a suggested Indian title the user did
+   not ask for is swapped for one of the config's `picks` (list: `INDIAN_TITLES`, default
+   `indian-titles.json`). A question that names someone from the characters' lives ("who is your wife?") goes to
+   chat, not web search. A sentence ends at "!", "?" or a single period, never at an ellipsis.
 7. Actions: `brain.plan_actions` turns the decision into app actions. A search with no app
    named becomes `find_title` (priority `prefer_apps`, default Netflix, Prime Video,
    JioHotstar); clips, songs, trailers and news go to a YouTube search; a named app opens the
@@ -150,9 +170,11 @@ transcribed text. Actions on other machines are fixed scripts.
 |---|---|---|
 | Speech-to-text | `voice/speech/loop_stt.py` (nightly) | Whisper large-v3-turbo labels real turns; fine-tune; deploy only if the held-out real and Hinglish sets do not get worse |
 | Brain | `voice/teacher/distill_brain.py`, `train_brain.py` | teacher-labelled commands; scored on `data/brain/gold.tsv` |
+| Brain gap rows | `voice/teacher/make_gap_rows.py`, `build_brain_set.py` | teacher-written rows for the kinds of turns missed in real use (next episode, seek, "by 10", follow-ups, complaints, can't-do, fillers, app + title), with misheard variants; kept only when the teacher, labelling again without the hint, agrees, and the rule parser does not read a chat row as a command |
+| Chat model | `voice/teacher/chat_data.py`, `train_onebrain.py --chat-model` | teacher evenings replayed exactly as `chat.py` sees them (system prompt, command turns as notes, "(Facts: ...)" hints); LoRA, loss on chat replies only; scored by the memory and real suites and `tools/tvjudge.py` |
 | One-model students | `voice/teacher/make_evenings.py`, `train_onebrain.py` | teacher-written evenings checked against gold; LoRA, loss on replies only |
 | Character voices | `voice/teacher/` (Chatterbox teacher), `voice/piper/` (Piper students) | chosen by Whisper WER and speaker similarity (`voice/piper/judge_voice.py`) |
-| Benchmark | `tools/tvbench.py`, `tools/tvjudge.py` | runs on the Pi through a test edge server |
+| Benchmark | `tools/tvbench.py`, `tools/tvjudge.py` | runs through a test edge server: on the Pi (final gate) or on the PC (`tools/bench_pc.sh`: same model files, llama.cpp on the GPU, speech-to-text, speech check and voices on the CPU at the Pi's package versions). Suites: memory, real, typed actions, audio (older real clips), live (clips from real use with the screen that was showing and earlier turns replayed; gold `none` for silence), rude. Every run appends its models, code version and scores to `data/bench/runs.jsonl`; the edge reports its models at `GET /models` |
 
 The GPU runs one job at a time: training, or one batch-generation server, never both.
 

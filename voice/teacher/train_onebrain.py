@@ -150,6 +150,8 @@ def encode(tok, msgs: list[dict], max_len: int) -> dict | None:
     """input_ids and labels, labels -100 outside assistant replies."""
     ids, labels = [], []
     done = ""
+    train = [m.get("train", True) for m in msgs]  # chat-model data: only replies to chat turns are trained
+    msgs = [{k: v for k, v in m.items() if k != "train"} for m in msgs]
     for k, m in enumerate(msgs):
         if m["role"] != "assistant":
             continue
@@ -159,7 +161,7 @@ def encode(tok, msgs: list[dict], max_len: int) -> dict | None:
         ctx = tok(before[len(done):], add_special_tokens=False)["input_ids"]
         rep = tok(after[len(before):], add_special_tokens=False)["input_ids"]
         ids += ctx + rep
-        labels += [-100] * len(ctx) + rep
+        labels += [-100] * len(ctx) + (rep if train[k] else [-100] * len(rep))
         done = after
     if len(ids) > max_len:
         return None
@@ -179,6 +181,10 @@ def main():
     ap.add_argument("--no-checkpointing", action="store_true", help="faster, more memory")
     ap.add_argument("--chains", type=int, default=3000)
     ap.add_argument("--limit", type=int, default=0, help="use only this many evenings (smoke test)")
+    ap.add_argument("--extra", nargs="*", default=[], help="more files in data/brain in evenings format "
+                    "(e.g. chat-gaps-1219.jsonl from make_chat_gaps.py)")
+    ap.add_argument("--chat-model", action="store_true",
+                    help="train the chat model (server/chat.py format, chat replies only; voice/teacher/chat_data.py)")
     a = ap.parse_args()
     if (DATA / "models" / a.out).exists() and a.out != "smoke12":
         sys.exit(f"data/brain/models/{a.out} exists: every trained model is kept, pick a new name")
@@ -194,8 +200,14 @@ def main():
     evs = [json.loads(l) for l in open(DATA / "evenings.jsonl")]
     if a.limit:
         evs = evs[:a.limit]
-    chats = [to_chat(personas[e["persona"]], e["turns"], rng) for e in evs]
-    chats += command_chains(personas, a.chains if not a.limit else 20, rng)
+    for name in a.extra:
+        evs += [json.loads(l) for l in open(DATA / name)]
+    if a.chat_model:
+        import chat_data
+        chats = chat_data.build(evs, personas, strip_name)
+    else:
+        chats = [to_chat(personas[e["persona"]], e["turns"], rng) for e in evs]
+        chats += command_chains(personas, a.chains if not a.limit else 20, rng)
     tok = AutoTokenizer.from_pretrained(a.model, trust_remote_code=True)
     data = [x for x in (encode(tok, c, a.max_len) for c in chats) if x]
     print(f"{len(evs)} evenings + chains -> {len(data)} chats, "
@@ -283,7 +295,7 @@ def main():
     bf16 = DATA / "models" / f"{a.out}-BF16.gguf"
     subprocess.run([py, str(LLAMA_CPP / "convert_hf_to_gguf.py"), str(out), "--outfile", str(bf16),
                     "--outtype", "bf16"], check=True)
-    for q in ("Q8_0", "Q4_0"):
+    for q in ("Q8_0", "Q4_0", "Q4_K_M"):
         subprocess.run([str(LLAMA_CPP / "build" / "bin" / "llama-quantize"), str(bf16),
                         str(DATA / "models" / f"{a.out}-{q}.gguf"), q], check=True)
     print("done", out)

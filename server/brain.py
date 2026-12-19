@@ -4,6 +4,7 @@ text clean-up, slot checks, web search and TV actions over adb. Shared by the GP
 """
 
 import json
+import os
 import logging
 import random
 import re
@@ -82,11 +83,14 @@ TOOLS = {
 TV_TOOLS = ["apps", "search", "volume", "nav", "playback", "web"]
 # The tool lines the 350M brain (lfm350c5b) was trained on: it keeps seeing exactly these. The one-model brain
 # (onebrain.py) reads TOOLS.
+# The live 350M brain (lfm350c5b) was trained before next/previous/seek/stop/skip_intro existed: its prompt keeps
+# the old playback line. Brains trained on the full line (lfm350c6 on) run with BRAIN_LEGACY=0.
 LEGACY_LINES = {"playback": "- pause, play, home, back, power_off (the TV)"}
+LEGACY = os.environ.get("BRAIN_LEGACY", "1") != "0"
 
 
-def tool_line(group: str) -> str:
-    return LEGACY_LINES.get(group, TOOLS[group][1])
+def tool_line(group: str, legacy: bool | None = None) -> str:
+    return LEGACY_LINES.get(group, TOOLS[group][1]) if (LEGACY if legacy is None else legacy) else TOOLS[group][1]
 ACTIONS = [a for g in TOOLS.values() for a in g[0]] + ["chat"]
 VOLUME = "cmd media_session volume --stream 3"
 # Hindi words that must not appear in a spoken reply (replies are English only).
@@ -259,6 +263,7 @@ class Brain:
         self.fast = True
         self.titles = {commands.key(t): t for t in cfg.get("titles", []) + cfg.get("picks", [])}
         self.compact = False   # fine-tuned small brains: compact prompt and answer (see prompt_compact)
+        self.legacy = LEGACY   # old playback line in the prompt (see LEGACY_LINES)
         # Compact mode on llama-server with --slot-save-path: keep the fixed prompt prefix as a saved slot and
         # restore it before each turn. Hybrid models (LFM2, Qwen3.5) cannot roll their cache back to a shared
         # prefix, so without this every turn re-reads the whole prompt (~2 s on a Pi 5).
@@ -307,7 +312,7 @@ class Brain:
 
     def prompt(self, pid: str, apps: list[str], state: dict, tools: list[str] | None = None) -> str:
         p = self.personas[pid]
-        lines = "\n".join(tool_line(t) for t in (tools or self.tools))
+        lines = "\n".join(tool_line(t, self.legacy) for t in (tools or self.tools))
         return (
             f"You are the voice of a TV at home. You speak as {p['prompt']}\n"
             "The user talks in English, Hindi or Hinglish. Always answer in English.\n"
@@ -327,7 +332,7 @@ class Brain:
         changing part last (persona, screen, volume, recap), so llama-server reuses the cached prefix and
         reads only the tail on each turn."""
         enabled = set(tools or self.tools)
-        lines = "\n".join(tool_line(t) for t in TOOLS if t in enabled)
+        lines = "\n".join(tool_line(t, self.legacy) for t in TOOLS if t in enabled)
         p = self.personas[pid]
         return (
             "You are the voice of a TV at home. The user talks in English, Hindi or Hinglish.\n"
@@ -517,6 +522,9 @@ class Brain:
                 out = {**out, "query": " ".join(rest)}
                 q = out["query"]
             if heard_ratio(q, text) < 0.5:          # the brain picked a title the user never said
+                if len(re.findall(r"[A-Za-z0-9']+", text)) < 3:  # a mishear such as "Obi": ask again
+                    return {**out, "action": "chat", "app": "", "query": "", "say": again}
+                q = re.split(r"[.?!]", q)[0].strip() or q
                 return {**out, "action": "chat", "app": "", "query": "",
                         "say": f"How about {q}? Say play {q}."[:120]}
         if out["action"] == "chat" and CLAIMS.search(out.get("say") or ""):
@@ -611,9 +619,18 @@ class Brain:
             messages = [{"role": "system", "content": self.prompt(pid, apps, state)}, *self.examples(pid),
                         *history[-2 * HISTORY:], {"role": "user", "content": text}]
         out = self._ask(messages, schema, 0.2 if self.compact else 0.5)
-        if out["action"] in MOVES and not set(re.findall(r"[a-z']+", text.lower())) <= NAV_WORDS:
-            # The brain pressed a key for a sentence that is not a move ("are you up?" -> up, 18 Dec): talk instead.
-            log.info("move %s for %r: chat instead", out["action"], text)
+        words = set(re.findall(r"[a-z']+", text.lower()))
+        if (out["action"] in MOVES and not words <= NAV_WORDS) or \
+                (out["action"] == "select" and not words & SELECT_WORDS) or \
+                (out["action"] in LEVEL_WORDS and not (words & LEVEL_WORDS[out["action"]] or re.search(r"\d", text)
+                                                       or (self.timeline and self.timeline[-1][3].get("action", "")
+                                                           .split("_")[0] == out["action"].split("_")[0]))) or \
+                (out["action"] == "seek" and not (words & SEEK_DIR or (
+                    (re.search(r"\d", text) or words & SEEK_WORDS) and self.timeline
+                    and self.timeline[-1][3].get("action") == "seek"))):
+            # A key or a jump for a sentence that is not one ("are you up?" -> up, 18 Dec; misheard "say my name"
+            # -> seek and "full" -> select, 19 Dec): talk instead.
+            log.info("%s for %r: chat instead", out["action"], text)
             if self.chat_model and self.compact:
                 return {"action": "chat", "app": "", "level": 0, "query": "", "say": "", "chat_model": True}
             out = {**out, "action": "chat", "say": (self.personas[pid].get("lines", {}).get("none") or ["Say again?"])[0]}
@@ -708,9 +725,31 @@ MOVES = {"up", "down", "left", "right"}
 NAV_WORDS = MOVES | {"go", "move", "press", "scroll", "the", "one", "two", "three", "once", "twice", "times", "more",
                      "again", "please", "and", "then", "a", "bit", "little", "side", "focus", "upar", "neeche",
                      "niche", "baaye", "daaye", "aur", "ek", "do", "teen", "baar", "thoda", "karo", "kar", "jao", "ok",
-                     "okay", "now"}
+                     "okay", "now", "wala", "wali", "waala", "button", "click", "pe", "par"}
 # Apps that take a title by name through an intent (SearchManager.QUERY = the title). Starfish plays the library
 # match; Jellyfin opens its search with the results.
+# select needs a word that means press or choose; seek needs a direction word, or a number or time word
+# right after a seek ("for 10 minutes"). "One second" alone (misheard "good seeing you", 19 Dec) is not a seek.
+# Volume and brightness changes need a word about sound or picture, a direction, or a number, or must follow a
+# change of the same kind ("more"): "it's raining here" once turned the volume down (19 Dec).
+_DIRECTION = {"increase", "decrease", "raise", "lower", "up", "down", "more", "less", "high", "higher", "low", "lower",
+              "kam", "badha", "badhao", "badhai", "zyada", "jyada", "thoda", "aur", "max", "maximum", "min", "minimum",
+              "full", "half", "crank", "turn", "bit", "little", "percent"}
+_SOUND = {"volume", "sound", "awaaz", "aawaz", "awaz", "loud", "louder", "quiet", "quieter", "hear", "soft", "softer",
+          "noise", "deafening", "audio", "speaker", "ears", "bass", "tez", "sunai", "sunayi", "sun", "dheere", "dhire",
+          "dheema", "shor", "zor", "kaan"}
+_PICTURE = {"brightness", "bright", "brighter", "dim", "dimmer", "dark", "darker", "light", "screen", "picture", "roshni",
+            "chamak", "see", "blinding", "glare", "tightness", "display", "eyes", "andhera", "dikh", "dikhai", "ujala"}
+LEVEL_WORDS = {"volume_up": _SOUND | _DIRECTION, "volume_down": _SOUND | _DIRECTION,
+               "brightness_up": _PICTURE | _DIRECTION, "brightness_down": _PICTURE | _DIRECTION}
+SEEK_DIR = {"forward", "forwards", "back", "backward", "backwards", "rewind", "skip", "ahead", "aage", "peeche",
+            "piche", "jump", "fast"}
+SELECT_WORDS = {"select", "ok", "okay", "click", "choose", "enter", "press", "open", "chala", "chalao", "isko", "ye",
+                "yeh", "wala", "wali", "this", "that", "dabao", "daba", "play", "kholo", "khol", "ise", "use", "screen",
+                "clicker", "button"}
+SEEK_WORDS = {"minute", "minutes", "min", "mins", "second", "seconds", "sec", "secs", "hour", "forward", "back",
+              "backward", "rewind", "skip", "ahead", "aage", "peeche", "piche", "jump", "fast", "half", "one", "two",
+              "three", "four", "five", "ten", "fifteen", "twenty", "thirty", "ek", "do", "teen", "char", "paanch", "das"}
 TITLE_INTENTS = {"Starfish": "dev.starfish.tv.action.PLAY", "Jellyfin": "android.intent.action.SEARCH"}
 # Apps whose search page opens from a link; the rest are searched by finding their Search button.
 # Search pages that open straight from a link (checked on a Google TV, 2026-12-12). Apps drawing their own UI

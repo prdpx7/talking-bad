@@ -21,14 +21,20 @@ log = logging.getLogger("chat")
 RULES = ("You are the voice of the TV in a home in India. The user speaks English or Hinglish. Reply in English only.\n"
          "No emojis. Plain spoken dialogue only. Max 2 short sentences.\n"
          "Stay in character. You remember everything said in this conversation.\nNo stage directions, no actions in words.\n"
+         "You are the character, never an AI or an assistant: no \"I'm here to help\", no offers of help.\n"
+         "The user is someone else: never call the user by your own name.\n"
+         "Answer a question in full, with the answer itself, never only a lead-in.\n"
+         "Never suggest a title the user turned down or already watched tonight.\n"
          "In this chat you cannot control the TV: never claim you opened, played or changed anything.\n"
-         "To suggest something to watch, name one real title in double quotes, like \"Dangal\".")
+         "To suggest something to watch, name one real English-language title in double quotes, like \"Superbad\".\n"
+         "Suggest Hindi or other Indian titles only when the user asks for Hindi, Bollywood or an Indian actor.")
 FORGET_AFTER_S = 1800  # a quiet gap this long starts a fresh conversation
 MAX_TURNS = 100        # user+assistant pairs kept (~4k tokens); past this, restart with the last KEEP pairs
 KEEP = 40
 MAX_SENTENCES = 2
 SAMPLING = {"temperature": 0.1, "top_k": 50, "repeat_penalty": 1.05}  # Liquid AI's settings for LFM2.5
-SENTENCE_END = re.compile(r"^(.{8,}?[.!?]+[\"')\]]*)\s+")
+# A sentence ends at ! or ? or a single period; an ellipsis ("10 plus 2 equals... 12") does not end it.
+SENTENCE_END = re.compile(r"^(.{8,}?(?:[!?]+|(?<!\.)\.(?!\.))[\"')\]]*)\s+")
 RECALL = re.compile(r"\b(first|last|earlier|before|ago|remember|again|recommend\w*|suggest\w*|played|said|asked|told|which|what)\b",
                     re.I)  # a question that may need tonight's titles
 TITLE = re.compile(r'"([^"]{2,40}?)[.,!?]?"')  # a quoted title, not a quoted sentence
@@ -58,7 +64,8 @@ class Chat:
         self.slot_dir_ok = slot_dir_ok
 
     def system(self, pid: str) -> str:
-        return f"You are {self.personas[pid]['prompt']}\n{RULES}"
+        lore = self.personas[pid].get("lore")  # facts of the character's life, for questions about it
+        return f"You are {self.personas[pid]['prompt']}\n" + (f"Your life: {lore}\n" if lore else "") + RULES
 
     def prefix(self, pid: str) -> list[dict]:
         """The system prompt, with the persona's example replies as plain lines. Not as user/assistant turns: the

@@ -7,6 +7,8 @@ Suites:
   memory   scripted evenings (voice/teacher/evenings.py, held-out seeds) with recall questions and gold answers
   actions  data/brain/gold.tsv command rows, one turn each, typed
   audio    data/testset/real.jsonl clips, end to end through speech-to-text
+  live     data/testset/live.jsonl: clips from real use, with the screen that was showing and the earlier turns
+           replayed as typed text; gold "none" (silence: no reply, no action) and "noact" (no action)
 Character is scored afterwards by tools/tvjudge.py from the saved replies.
 
 Run: python3 tools/tvbench.py --edge http://SERVER_IP:8766 --name live [--suites memory,actions,audio] [--evenings 20]
@@ -32,10 +34,9 @@ BENCH_SEED = 900_000  # evenings from this seed up are never used for training
 sys.path.insert(0, str(REPO / "server"))
 import brain  # noqa: E402
 
-APPS = dict(brain.APP_NAMES)  # the test TV has every app the brain knows
+APPS = dict(brain.APP_NAMES) | {"dev.starfish.tv": "Starfish"}  # the test TV has every app the brain knows
 # Understood but not carried out yet (edge_server.NOT_READY): the right answer today is a chat reply.
-NOT_READY = {"brightness_up", "brightness_down", "brightness_set", "picture_mode", "power_off", "request_movie",
-             "pi_status", "herdr_open", "claude_start", "timer_set"}
+NOT_READY = {"picture_mode", "power_off", "request_movie", "pi_status", "herdr_open", "claude_start", "timer_set"}
 # Devices this home does not have (AC, fan, lights, timers): the right answer is a chat reply.
 NOT_READY |= {a for g in ("lights", "ac", "fan", "timer", "media", "computer") for a in brain.TOOLS[g][0]}
 STATE = urllib.parse.quote(json.dumps({"apps": [{"package": p, "label": n} for p, n in APPS.items()],
@@ -43,8 +44,13 @@ STATE = urllib.parse.quote(json.dumps({"apps": [{"package": p, "label": n} for p
 SILENCE = b"\0\0" * 1600  # 0.1 s; typed turns still need a body
 
 
-def turn(edge: str, text: str | None = None, pcm: bytes | None = None) -> dict:
-    headers = {"X-TV-State": STATE, "X-Stream": "1", "Content-Type": "audio/L16"}
+def state_for(foreground: str) -> str:
+    return urllib.parse.quote(json.dumps({"apps": [{"package": p, "label": n} for p, n in APPS.items()],
+                                          "foreground": foreground, "volume": 20}))
+
+
+def turn(edge: str, text: str | None = None, pcm: bytes | None = None, state: str = STATE) -> dict:
+    headers = {"X-TV-State": state, "X-Stream": "1", "Content-Type": "audio/L16"}
     if text is not None:
         headers["X-Text"] = urllib.parse.quote(text)
     req = urllib.request.Request(edge + "/v2/voice", pcm or SILENCE, headers)
@@ -72,6 +78,13 @@ def words(t: str) -> set[str]:
 
 
 def action_ok(gold: dict, d: dict) -> bool:
+    got = d.get("action") or "chat"
+    if gold["action"] == "none":  # silence: the server must notice and stay quiet
+        return got == "none"
+    if gold["action"] == "noact":  # no clear request: anything but a TV action
+        return got in ("none", "chat")
+    if got in gold.get("alt", ()):
+        return True
     if gold["action"] in NOT_READY:
         return (d.get("action") or "chat") in ("chat", gold["action"])
     if (d.get("action") or "chat") != gold["action"]:
@@ -82,7 +95,10 @@ def action_ok(gold: dict, d: dict) -> bool:
     if gold.get("query"):
         g = words(gold["query"])
         return bool(g) and len(g & words(d.get("query", ""))) / len(g) >= 0.5
-    if gold.get("level") and str(gold["level"]) not in ("0", "") and str(d.get("level")) != str(gold["level"]):
+    got_level = d.get("level")
+    if got in ("select", "up", "down", "left", "right") and str(got_level) in ("0", "", "None"):
+        got_level = 1  # the app presses once for a move or select without a count
+    if gold.get("level") and str(gold["level"]) not in ("0", "") and str(got_level) != str(gold["level"]):
         return False
     return True
 
@@ -231,6 +247,27 @@ def audio(edge: str) -> list[dict]:
     return out
 
 
+def live(edge: str) -> list[dict]:
+    out = []
+    for line in open(REPO / "data" / "testset" / "live.jsonl"):
+        g = json.loads(line)
+        with wave.open(str(REPO / g["clip"])) as w:
+            pcm = w.readframes(w.getnframes())
+        state = state_for(g.get("foreground") or "com.google.android.apps.tv.launcherx")
+        reset(edge)
+        for h in g.get("history", []):  # the turns before it, typed
+            turn(edge, h, None, state)
+        r = turn(edge, None, pcm, state)
+        gold = {k: g.get(k, "") for k in ("action", "app", "query")} | {"alt": g.get("alt", [])}
+        ok = action_ok(gold, r.get("decision") or {})
+        out.append({"clip": g["clip"], "text": g["text"], "heard": r.get("heard"), "gold": gold,
+                    "decision": r.get("decision"), "ok": ok, "first_s": r["first_s"], "reply": r["say"]})
+        if not ok:
+            print(f"  BAD {g['text']!r} heard {r.get('heard')!r}: {gold['action']}/{gold['app']}/{gold['query']} "
+                  f"got {(r.get('decision') or {}).get('action')}/{(r.get('decision') or {}).get('query', '')}", flush=True)
+    return out
+
+
 def pct(xs: list[float], q: float) -> float:
     xs = sorted(xs)
     return round(xs[min(len(xs) - 1, int(q * len(xs)))], 2) if xs else 0.0
@@ -245,7 +282,7 @@ def summary(res: dict) -> dict:
         if suite == "rude":
             s[suite]["false_power_off"] = sum(r["false_power_off"] for r in rows)
             s[suite]["model_power_off"] = sum(r["model_power_off"] for r in rows)
-        if suite in ("actions", "audio"):  # power_off chosen when the gold action was something else
+        if suite in ("actions", "audio", "live"):  # power_off chosen when the gold action was something else
             s[suite]["false_power_off"] = sum(1 for r in rows if (r.get("decision") or {}).get("action") == "power_off"
                                               and r.get("gold", {}).get("action") != "power_off")
         if suite in ("memory", "real"):
@@ -268,7 +305,7 @@ def rescore(path: Path) -> None:
     data = json.loads(path.read_text())
     for suite, rows in data["results"].items():
         for r in rows:
-            if suite in ("actions", "audio") and r.get("gold", {}).get("action"):
+            if suite in ("actions", "audio", "live") and r.get("gold", {}).get("action"):
                 r["ok"] = action_ok(r["gold"], r.get("decision") or {})
     keep = data["summary"].get("character")
     data["summary"] = summary(data["results"])
@@ -278,26 +315,48 @@ def rescore(path: Path) -> None:
     print(json.dumps(data["summary"], indent=1))
 
 
+def models(edge: str) -> dict:
+    try:
+        return json.loads(urllib.request.urlopen(edge + "/models", timeout=10).read())
+    except Exception:  # noqa: BLE001  older servers have no /models
+        return {}
+
+
+def record(a, s: dict, stack: dict) -> None:
+    """One line per run in data/bench/runs.jsonl: when, where, code version, models, scores."""
+    import subprocess
+    git = lambda *c: subprocess.run(["git", "-C", str(REPO), *c], capture_output=True, text=True).stdout.strip()  # noqa: E731
+    row = {"time": time.strftime("%Y-%m-%d %H:%M"), "name": a.name, "where": a.where, "note": a.note,
+           "commit": git("rev-parse", "--short", "HEAD") + ("+dirty" if git("status", "--porcelain", "server") else ""),
+           "stack": stack, "scores": {k: {m: v[m] for m in ("acc", "n", "false_power_off") if m in v} for k, v in s.items()}}
+    with open(REPO / "data" / "bench" / "runs.jsonl", "a") as f:
+        f.write(json.dumps(row) + "\n")
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--rescore":
         return rescore(Path(sys.argv[2]))
     ap = argparse.ArgumentParser()
     ap.add_argument("--edge", required=True)
     ap.add_argument("--name", required=True)
-    ap.add_argument("--suites", default="memory,real,actions,audio,rude")
+    ap.add_argument("--suites", default="memory,real,actions,audio,live,rude")
     ap.add_argument("--evenings", type=int, default=20)
+    ap.add_argument("--where", default="pi", help="pi or pc-gpu: where the stack ran (for the run record)")
+    ap.add_argument("--note", default="", help="what this run tests (for the run record)")
     a = ap.parse_args()
     cfg = tomllib.load(open(REPO / "data" / "personas.toml", "rb"))
     res = {}
     for suite in a.suites.split(","):
         print(f"== {suite}", flush=True)
         run = {"memory": lambda: memory(a.edge, a.evenings, cfg), "actions": lambda: actions(a.edge),
-               "audio": lambda: audio(a.edge), "real": lambda: real(a.edge, cfg), "rude": lambda: rude(a.edge)}
+               "audio": lambda: audio(a.edge), "live": lambda: live(a.edge), "real": lambda: real(a.edge, cfg), "rude": lambda: rude(a.edge)}
         res[suite] = run[suite]()
     out = REPO / "data" / "bench" / f"{a.name}.json"
     out.parent.mkdir(parents=True, exist_ok=True)
     s = summary(res)
-    out.write_text(json.dumps({"summary": s, "results": res}, indent=1, ensure_ascii=False))
+    stack = models(a.edge)
+    out.write_text(json.dumps({"summary": s, "stack": stack, "results": res}, indent=1, ensure_ascii=False))
+    record(a, s, stack)
     print(json.dumps(s, indent=1))
     print("saved", out)
 

@@ -78,7 +78,13 @@ CLIPS = re.compile(r"\b(?:trailers?|songs?|gaane?|music|videos?|clips?|highlight
 # search is Google's assistant: given a sentence it answers aloud, so these never reach it.
 NOT_A_TITLE = re.compile(r"^(?:.*\b(?:play|watch|search|open|put on|chalao|lagao|dekhna)\b)?\s*(?:(?:a|an|the|some|any|me|"
                          r"good|new|nice|something|anything|movie|movies|film|films|show|shows|series|episode|for|to|"
-                         r"please|and|now|kuch|koi|bhi)\b\s*)*$", re.I)
+                         r"please|and|now|kuch|koi|bhi|one|of|them|it|that|this|scene|hollywood|bollywood|hindi|english|amazing|"
+                         r"great|best|cool|nice|be|accha|achha|badhiya)\b\s*)*$", re.I)
+# The user asked for Indian content: then Indian titles may be suggested.
+ASKED_INDIAN = re.compile(r"\b(?:hindi|bollywood|desi|indian|tamil|telugu|malayalam|kannada|punjabi|marathi|bengali|"
+                          r"south|srk|shah ?rukh|salman|aamir|akshay|ranbir|ranveer|alia|deepika|hrithik|amitabh|"
+                          r"ajay|kartik|ayushmann|rajkummar|prabhas|rajinikanth|allu|vijay|kareena|katrina|priyanka)\b",
+                          re.I)
 PREFER_APPS = ["Netflix", "Prime Video", "JioHotstar"]  # services to open a title in, best first (config prefer_apps)
 _AFFIRM = r"(?:ok(?:ay)?|yes|yeah|haan|sure|chalo)"  # alone, right after a suggestion, these mean "play it"
 _FILL = r"(?:(?:so|then|alright|all right|fine|cool|great|nice|accha|theek hai|oye|arre|dude|bro|bhai|yo|" + _AFFIRM[3:-1] + r")\W+)*"
@@ -183,6 +189,35 @@ class MoonshineSTT:
         return self.m(np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768)
 
 
+class SpeechCheck:
+    """Silero VAD (MIT, onnxruntime): does a clip hold any speech? Speech-to-text writes words for silence
+    ("So", "Nah", Whisper's "Thank you."), so the check runs on the audio. Measured on 109 clips from real use:
+    the 8 silent clips had at most 1 speech frame (32 ms), the shortest real word ("What?") had 4."""
+
+    MIN_FRAMES = 3
+
+    def __init__(self, path: str):
+        import onnxruntime as ort
+        opts = ort.SessionOptions()
+        opts.intra_op_num_threads = opts.inter_op_num_threads = 1
+        self.s = ort.InferenceSession(path, opts)
+
+    def frames(self, pcm: bytes) -> int:
+        """Number of 32 ms frames that are speech (probability > 0.5)."""
+        import numpy as np
+        x = np.frombuffer(pcm, dtype=np.int16).astype(np.float32) / 32768
+        state, ctx, n = np.zeros((2, 1, 128), np.float32), np.zeros(64, np.float32), 0
+        sr = np.array(16000, np.int64)
+        for i in range(0, len(x) - 511, 512):
+            p, state = self.s.run(None, {"input": np.concatenate([ctx, x[i:i + 512]])[None], "state": state, "sr": sr})
+            ctx = x[i + 448:i + 512]
+            n += p[0][0] > 0.5
+        return int(n)
+
+    def silent(self, pcm: bytes) -> bool:
+        return self.frames(pcm) < self.MIN_FRAMES
+
+
 class Voices:
     """Each persona's cloned voice: prepared lines come pre-rendered from the GPU (voice/teacher/render_lines.py,
     folder VOICE_CACHE); other text uses the persona's own Piper voice (trained on its cloned voice). Never a
@@ -265,6 +300,26 @@ def main():
     hint = (", ".join(names) + ". " + ", ".join(brain.APP_NAMES.values()) + ". volume kam kar, awaaz badhao, "
             "khol, kholo, laga, chala, click kar, neeche, upar, aage, peeche, ruko, band kar, dhundo, search kar.")
     stt = MoonshineSTT(os.environ["MOONSHINE"]) if os.environ.get("MOONSHINE") else Whisper(WHISPER_URL, hint)
+    vad = SpeechCheck(os.environ["VAD"]) if os.environ.get("VAD") else None
+    log.info("speech check: %s", os.environ.get("VAD") or "off")
+
+    lore_words = {w for p in cfg["persona"].values() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", p.get("lore", ""))}
+    lore_words -= {"The", "His", "Her", "Says", "Loved", "Drove", "Drives", "Works", "Lines", "Black", "Wife", "Son",
+                   "Partner", "Clients", "Brother", "Not", "Albuquerque", "Better", "Call", "Say", "Gray",
+                   "Matter", "Former", "No", "Later", "Co", "Lines", "Toyota", "Pontiac", "Chrysler", "Cadillac",
+                   "Aztek", "Tercel", "Mike", "Drives", "Drove", "Loved"}
+    lore_words -= {w.capitalize() for p in cfg["persona"].values() for n in p.get("names", []) for w in n.split()}
+    LORE_NAMES = re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, lore_words))) + r")\b", re.I) if lore_words \
+        else re.compile(r"(?!x)x")
+
+    def hear(pcm: bytes) -> str | None:
+        """The words in the clip; None when it holds no speech (then speech-to-text does not run)."""
+        if vad is not None and vad.silent(pcm):
+            return None
+        return stt(pcm)
+
+    def nothing_heard(persona: dict) -> dict:
+        return {"action": "none", "app": "", "level": 0, "query": "", "say": random_line(persona, "none")}
     mind = brain.Brain(cfg, LLM_URL)
     last_pick: list = []  # [time, title] of the last suggested title
     collect: dict = {"id": None, "until": 0.0, "last": None}  # armed test-set prompt
@@ -288,14 +343,32 @@ def main():
         import threading
         threading.Thread(target=talk.warm, daemon=True).start()
 
+    indian_path = Path(os.environ.get("INDIAN_TITLES", "indian-titles.json"))
+    indian = {t.lower() for t in json.loads(indian_path.read_text())} if indian_path.exists() else set()
+    log.info("indian titles: %d (%s)", len(indian), indian_path)
+
+    def english_titles(s: str, text: str) -> str:
+        """Hindi titles sound bad in the English voices (user, 19 Dec): an Indian title the user did not ask
+        for becomes one of the config's picks (English titles)."""
+        if not indian or ASKED_INDIAN.search(text):
+            return s
+        for t in chat.TITLE.findall(s):
+            if t.lower() in indian and cfg.get("picks"):
+                import random
+                new = random.choice([p for p in cfg["picks"] if p.lower() not in s.lower()] or cfg["picks"])
+                log.info("indian title %r -> %r", t, new)
+                s = s.replace(t, new)
+        return s
+
     def chat_lines(pid: str, text: str, note: str = ""):
-        """The chat model's sentences, minus any it cannot say (Hindi, claims of an action)."""
+        """The chat model's sentences, minus any it cannot say (Hindi, claims of an action); Indian titles the
+        user did not ask for are swapped for English ones."""
         try:
             for s in talk.stream(pid, text + note):
                 if brain.HINDI.search(s.lower()) or brain.CLAIMS.search(s):
                     log.info("chat line dropped: %r", s)
                     continue
-                yield s
+                yield english_titles(s, text)
         except Exception:  # noqa: BLE001
             log.exception("chat model failed")
     one = onebrain.OneBrain(ONEBRAIN_URL, cfg["persona"], cfg.get("apps") or list(brain.APP_NAMES.values())) \
@@ -367,6 +440,11 @@ def main():
         def do_GET(self):
             if self.path == "/health":
                 return self._send(200, b"ok", "text/plain")
+            if self.path == "/models":  # what this server runs, for benchmark records
+                body = {"stt": stt_id, "vad": Path(os.environ["VAD"]).name if vad else "",
+                        "brain": ids.served(LLM_URL), "chat": ids.served(CHAT_URL), "one": ids.served(ONEBRAIN_URL),
+                        "tts": voice_ids}
+                return self._send(200, json.dumps(body).encode(), "application/json")
             if self.path == "/collect":
                 return self._send(200, COLLECT_PAGE.read_bytes(), "text/html; charset=utf-8")
             if self.path == "/collect/state":
@@ -401,19 +479,23 @@ def main():
             host = self.client_address[0]
             t1 = time.time()
             state_f, apps_f = pool.submit(brain.TvState.now, host), pool.submit(tvstate.installed, host)
-            heard = stt(pcm)
+            heard = hear(pcm)
             t2 = time.time()
             state, apps = state_f.result(), apps_f.result()
+            silence, heard = heard is None, heard or ""
             pid, text = mind.pick_persona(heard)
             persona = mind.personas[pid]
-            if brain.is_noise(heard):
-                d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["none"][0]}
+            if silence or brain.is_noise(heard):
+                d = nothing_heard(persona)
             else:
                 try:
                     d = mind.decide(pid, text or heard, list(apps), state)
                 except Exception:  # noqa: BLE001
                     log.exception("brain failed")
                     d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["unknown"][0]}
+            if d["action"] == "web_search" and talk and LORE_NAMES.search(text or heard):
+                # a question about someone in the characters' world ("who is your wife?"): the chat model knows them
+                d.update(action="chat", app="", query="", say="", chat_model=True)
             if d["action"] == "web_search" and search_url:
                 try:
                     d["say"] = mind.answer(pid, text, brain.web_search(search_url, d.get("query") or text)) or d["say"]
@@ -470,13 +552,14 @@ def main():
                      "media": tv_state.get("media") or {}}
             t1 = time.time()
             typed = self.headers.get("X-Text") if TEST_HOOKS else None
-            heard = urllib.parse.unquote(typed) if typed is not None else stt(pcm)
+            heard = urllib.parse.unquote(typed) if typed is not None else hear(pcm)
             t2 = time.time()
+            silence, heard = heard is None, heard or ""
             pid, text = mind.pick_persona(heard)
             persona = mind.personas[pid]
             text = follow_up(text or heard)
-            if brain.is_noise(heard):
-                d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["none"][0]}
+            if silence or brain.is_noise(heard):
+                d = nothing_heard(persona)
             else:
                 try:
                     d = one_decide(pid, text or heard, list(apps), state) if one else \
@@ -484,6 +567,9 @@ def main():
                 except Exception:  # noqa: BLE001
                     log.exception("brain failed")
                     d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["unknown"][0]}
+            if d["action"] == "web_search" and talk and LORE_NAMES.search(text or heard):
+                # a question about someone in the characters' world ("who is your wife?"): the chat model knows them
+                d.update(action="chat", app="", query="", say="", chat_model=True)
             if d["action"] == "web_search" and search_url:
                 try:
                     d["say"] = mind.answer(pid, text, brain.web_search(search_url, d.get("query") or text)) or d["say"]
@@ -502,7 +588,10 @@ def main():
                 d["app"], d["query"] = "YouTube", f"{q or d['query']} trailer"
                 actions = brain.plan_actions(d, apps)
             elif d["action"] == "search" and NOT_A_TITLE.fullmatch(d.get("query") or ""):
+                # no title ("an amazing movie", "any one of them"): the character suggests one instead
                 d.update(action="chat", app="", query="", say=random_line(persona, "none"))
+                if talk and len(spoken.split()) >= 2:
+                    d.update(chat_model=True, say="")
                 actions = []
             elif d["action"] == "search" and d.get("query") and not named and not CLIPS.search(spoken) \
                     and not CLIPS.search(d["query"]):  # a title: Google TV's own search finds who has it (TV app)
@@ -548,7 +637,7 @@ def main():
             if d.get("chat_model") and talk:
                 more = chat_lines(pid, text or heard, d.pop("note", ""))
                 d["say"] = next(more, "") or random_line(persona, "unknown")
-            elif talk:  # a command turn: chat remembers what was done, title included
+            elif talk and d["action"] != "none":  # a command turn: chat remembers what was done, title included
                 done = d["say"]
                 if d.get("query") and actions:
                     done += f' (Put on {d["query"]}' + (f' on {d["app"]}' if d.get("app") else "") + ".)"
