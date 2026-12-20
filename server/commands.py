@@ -23,6 +23,8 @@ NUM_WORDS = {"ek": 1, "one": 1, "once": 1, "do": 2, "two": 2, "twice": 2, "teen"
 FILL = re.compile(r"^(?:please|plz|ok|okay|yaar|bhai|jaldi|zara|bas|abe|arre|arey|oye|hey|yo|tv)\s+|"
                   r"\s+(?:please|plz|yaar|bhai|na|jaldi|zara|now|abhi)$")
 PLAY_VERB = r"(?:lagao|laga do|lagado|laga|chala do|chalao|chala|chalado|dikhao|dikha do|play karo|play kar do|play kar|play)"
+# Words said to the character, not part of a title ("play it dude", "play Inception bro").
+VOCATIVE = re.compile(r"(?:\s+(?:dude|bro|man|yaar|bhai|buddy|boss|please|now|then))+$")
 GENERIC = set("kuch koi accha acchi achha achhi badhiya something good nice movie movies film films show shows song "
               "songs gaana gaane gane music video videos comedy funny romantic horror thriller action new naya nayi "
               "latest trending popular best it this that wo woh vo yeh ye isko usko".split())
@@ -100,7 +102,7 @@ def seek(t: str) -> tuple[str, int, bool] | None:
 # earlier, which only the model knows (20 Dec: the parser searched for "the one you suggested").
 REFERS_BACK = re.compile(r"\b(?:you|u)\b.*\b(?:suggest|recommend|mention|said|told)\w*|\b(?:suggest|recommend)\w*\b|"
                          r"\b(?:first|second|third|last|other|previous|pehl[aie]|dusr[aie]|teesr[aie]|aakhri)\s+"
-                         r"(?:one|wala|wali|wale|movie|show|title)\b|\bthe one\b|\b(?:wahi|woh|vo)\b")
+                         r"(?:one|wala|wali|wale|movie|show|title)\b|\b(?:the|this|that) one\b|\b(?:wahi|woh|vo)\b")
 
 
 def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset()) -> dict | None:
@@ -206,6 +208,9 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
     if m:
         title = m.group(1).strip()
         title = re.sub(rf"^(?:{PLAY_VERB}) |^(?:the )?(?:movie|show|series|film) ", "", title).strip()
+        bare = VOCATIVE.sub("", title).strip()
+        if bare != title and (not bare or all(w in GENERIC for w in bare.split()) or key(bare) in titles):
+            title = bare  # "it dude" -> "it" (the suggestion: the model's turn); "inception bro" -> "inception"
         words = title.split()
         if words and not all(w in GENERIC for w in words) and len(words) <= 7 and not REFERS_BACK.search(title) \
                 and not re.search(
@@ -247,3 +252,76 @@ def greeting(text: str) -> str:
     """"hello" for a bare greeting, "how" for "what's up" / "how are you" (with or without a hello), else ""."""
     t = norm(text)
     return "how" if HOW_ARE_YOU.fullmatch(t) else "hello" if HELLO_ONLY.fullmatch(t) else ""
+
+
+# Asking for a recommendation (20 Dec: "recommend something" should not get the first title that comes to mind;
+# the character asks what the user is in the mood for, and the answer picks the genre).
+_PICK_ASK = re.compile(r"\b(?:recommend|suggest|recommendation|suggestion)\b|what (?:should|can|do) (?:i|we) watch|"
+                       r"what to watch|anything good|something good|kuch (?:accha|achha|acha|badhiya)|"
+                       r"(?:show|give) me something|find (?:me|us) something|i'?m bored|bore ho")
+_PICK_MORE = re.compile(r"(?:(?:now|ok|okay|hmm|alright|then|so|and|but|nah|no|nope|naah|uh|um|i|want|wanna|give|"
+                        r"show|me|let's|try|watch|to|maybe) )*"
+                        r"(?:(?:something|anything|suggest something|recommend something|find something)? ?"
+                        r"(?:else|different|other)|another(?: one)?|one more|next|aur koi|kuch aur|dusra|doosra|"
+                        r"(?:nah|no|nope)(?: \w+)?)")
+_PICK_BACK = re.compile(r"\b(?:suggested|recommended|said|told|did you|was it|what was|again|repeat)\b")
+GENRES = {
+    "comedy": r"comed\w*|funny|laugh\w*|light|lighthearted|hilarious|fun|hasi|hasna|mazedar|mazedaar|silly",
+    "action": r"action|fight\w*|explosions?|adrenaline|mar ?dhaad|maar ?dhaad",
+    "thriller": r"thrill\w*|suspense\w*|tense|edge of (?:my|the) seat|twist\w*",
+    "crime": r"crime|gangsters?|mafia|mob|heists?|cops?|criminal",
+    "scifi": r"sci ?fi|science fiction|space|future|futuristic|aliens?|robots?",
+    "horror": r"horror|scary|scare\w*|ghosts?|creepy|darr?|darawni|darawna|bhoot\w*",
+    "romance": r"romance|romantic|love|date night|rom ?com",
+    "drama": r"drama|emotional|serious|inspir\w*|deep|cry|sad",
+    "adventure": r"adventure\w*|epic|quest",
+    "animation": r"animat\w*|cartoons?|pixar|disney|kids?|family|children",
+    "fantasy": r"fantasy|magic\w*|dragons?|wizards?",
+    "mystery": r"myster\w*|whodunn?its?|detective\w*|murder",
+    "war": r"war",
+}
+_GENRE = {g: re.compile(rf"\b(?:{p})\b") for g, p in GENRES.items()}
+_FEEL_GOOD = re.compile(r"\bfeel ?good\b|\bhappy\b|\bchill\w*\b|\brelax\w*\b|\bcasual\b")
+_ANY = re.compile(r"\b(?:anything|whatever|surprise me|you (?:pick|choose|decide)|your (?:choice|call|pick)|up to you|"
+                  r"kuch bhi|koi bhi|doesn'?t matter|don'?t care|no idea|i don'?t know|dunno|any)\b")
+
+
+def moods(text: str) -> list[str]:
+    """The genres a line asks for ("something funny" -> ["comedy"]); ["any"] for "surprise me"; [] for none."""
+    t = norm(text)
+    got = [g for g, rx in _GENRE.items() if rx.search(t)]
+    if _FEEL_GOOD.search(t):
+        got += [g for g in ("comedy", "animation", "romance") if g not in got]
+    if not got and _ANY.search(t):
+        return ["any"]
+    return got
+
+
+def pick_ask(text: str) -> str:
+    """"new": a fresh ask for a recommendation; "more": another one ("something else", "nah, next");
+    "" otherwise (including questions about the last pick: "what did you suggest?")."""
+    t = norm(text)
+    if _PICK_BACK.search(t) or re.search(r"\b(?:play|open|put on|chalao|lagao|thanks|thank you|stop|enough|"
+                                         r"leave it|rehne do|never mind|forget it)\b", t):
+        return ""
+    if _PICK_MORE.fullmatch(t) or (re.search(r"\b(?:else|another|different|aur|dusra)\b", t) and _PICK_ASK.search(t)):
+        return "more"
+    return "new" if _PICK_ASK.search(t) else ""
+
+
+# "Tell me a joke": the character's recorded jokes, dealt from a shuffled deck (20 Dec). A joke about a topic
+# ("a joke about cricket") is left to the model, which can write one.
+_JOKE = re.compile(r"\b(?:jokes?|chutkul\w*|make me laugh|make us laugh|something funny|kuch funny|crack me up|"
+                   r"funny (?:baat|bolo|sunao)|hasa do|hasao)\b")
+_JOKE_NOT = re.compile(r"\b(?:about|on|movie|movies|film|films|show|shows|watch|play|recommend|suggest|series|video|"
+                       r"videos|youtube|search|open)\b")
+_JOKE_MORE = re.compile(r"(?:(?:ha|haha|hahaha|lol|nice|good one|ok|okay|that's funny|that was funny|lmao) )*"
+                        r"(?:another(?: one)?|one more|again|aur ek|ek aur|more|tell me another(?: one)?|next)")
+
+
+def joke(text: str, after_joke: bool = False) -> bool:
+    """True for a plain ask for a joke; with `after_joke`, also "another one" / "one more"."""
+    t = norm(text)
+    if _JOKE.search(t) and not _JOKE_NOT.search(t):
+        return True
+    return after_joke and bool(_JOKE_MORE.fullmatch(t))

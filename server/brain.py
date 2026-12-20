@@ -111,6 +111,11 @@ def load_personas() -> dict:
     return tomllib.loads(path.read_text())
 
 
+
+def title_case(q: str) -> str:
+    """str.title() without breaking Roman numerals ("part ii" -> "Part II", not "Part Ii")."""
+    return " ".join(w.upper() if re.fullmatch(r"(?i)(?:ii|iii|iv|vi|vii|viii|ix)", w) else w.title() for w in q.split())
+
 class TvState:
     """What is installed and on screen, read over adb."""
 
@@ -603,7 +608,7 @@ class Brain:
         if not got:
             return None
         if got["query"]:
-            got["query"] = self.titles.get(commands.key(got["query"])) or got["query"].title()
+            got["query"] = self.titles.get(commands.key(got["query"])) or title_case(got["query"])
         out = check_slots({**got, "say": "", "parsed": True}, text, apps)
         lines = self.personas[pid].get("lines", {})
         key = "nav" if out["action"] in ("select", "up", "down", "left", "right") else out["action"]
@@ -618,7 +623,7 @@ class Brain:
             got = commands.parse(text, {a: [n.lower() for n in self.spoken_names(a)] for a in apps}, self.titles)
             if got:
                 if got["query"]:  # the parser lowercases: the catalogue spelling, else Title Case
-                    got["query"] = self.titles.get(commands.key(got["query"])) or got["query"].title()
+                    got["query"] = self.titles.get(commands.key(got["query"])) or title_case(got["query"])
                 return {**got, "say": "", "parsed": True}
         found = None if self.no_rules else self.quick_search(text, apps, state.get('screen', ''))
         if found:

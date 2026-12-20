@@ -82,6 +82,15 @@ def lookup(q: str, timeout: float = 2.5) -> list[dict]:
     return r
 
 
+def exact(q: str) -> bool:
+    """True when the catalogue has a title spelled exactly like this (case and punctuation aside)."""
+    try:
+        want = _norm(q).removeprefix("the ")
+        return any(_norm(r["title"]).removeprefix("the ") == want for r in lookup(q))
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def cached(q: str) -> bool:
     """True when the catalogue answer for this title is already on disk (no network call to check it)."""
     with _lock:
@@ -109,12 +118,15 @@ def _best(q: str) -> dict | None:
     except Exception:  # noqa: BLE001 - offline or the API changed: fall back to app search
         return None
     want = _norm(q)
+    one_word = len(want.split()) == 1
     best, score = None, 0.0
     for r in results:
         title = _norm(r["title"])
         s = SequenceMatcher(None, want, title).ratio()
         if len(want) >= 5 and (title.startswith(want + " ") or want.startswith(title + " ")):
             s = max(s, 0.9)  # "scam 1992" -> "scam 1992 the harshad mehta story"
+        if one_word and title.removeprefix("the ") != want.removeprefix("the "):
+            continue  # one word: a near miss is another title, or a mishearing ("dud" -> "Dude")
         if r["links"] and s > score:
             best, score = r, s
     return best if best and score >= 0.75 else None  # else not the title the user said

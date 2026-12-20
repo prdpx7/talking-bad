@@ -14,6 +14,8 @@ PLAY = [
     "Ollie ithun, play it",                      # "alright then, play it", misheard
     "I'm saying alright then, play it",          # a lead-in before "play it"
     "Dude play The Movie Vichyra Commanded",     # "the movie which you recommended", misheard
+    "Play it dude.", "play that bro", "yes bro", "play it now man",  # a word to the character after it (20 Dec)
+    "Play dude",                                 # "play it dude" with "it" lost (heard as "Play Dud")
 ]
 NOT_PLAY = [
     "play Breaking Bad", "play the godfather", "pause it", "stop it", "what did you recommend", "play Commando",
@@ -23,6 +25,7 @@ NOT_PLAY = [
     "I can't play it", "who told you to play it", "how do I play it", "pause it then play it",
     "play anything except the one you recommended", "play the movie my friend suggested", "play the trailer you suggested",
     "play the second one you suggested", "play the last one you recommended",
+    "play Iron Man", "play Inception bro",
 ]
 
 
