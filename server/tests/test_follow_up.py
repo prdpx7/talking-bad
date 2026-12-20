@@ -18,7 +18,7 @@ PLAY = [
     "Play dude",                                 # "play it dude" with "it" lost (heard as "Play Dud")
 ]
 NOT_PLAY = [
-    "play Breaking Bad", "play the godfather", "pause it", "stop it", "what did you recommend", "play Commando",
+    "play Stranger Things", "play the godfather", "pause it", "stop it", "what did you recommend", "play Commando",
     "why did you suggest that", "no don't play it", "I don't want to play it", "play something else", "open Netflix",
     "recommend a movie", "can you play some music", "search for the godfather and play it", "play Netflix", "",
     # review, 20 Dec

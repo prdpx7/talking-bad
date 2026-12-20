@@ -29,3 +29,9 @@ android/*/assets/kws/
 # Training caches and exported models
 unsloth_compiled_cache/
 *.gguf
+
+# Tool caches
+.ruff_cache/
+
+# Local explainer page that names the characters used at home (no character names in tracked files)
+docs/pipeline.html
