@@ -54,8 +54,11 @@ change under `android/`.
 - Keep the Android app free of third-party libraries and Gradle.
 - Pipeline scripts must be safe to re-run: skip finished work, never delete source media.
 - Run only one GPU separation process at a time.
-- Character names and anchors live in `data/characters.toml` (not tracked). Tracked files
-  use the generic example in `pipeline/characters.example.toml`.
+- No show material in git: no episode audio or video, voice models, voice datasets, speaker anchors
+  (`data/characters.toml`, not tracked; the pipeline's tracked example is
+  `pipeline/characters.example.toml`) and no long quotes from a show. Character packs in
+  `characters/` hold only text written for this project (names, persona prompts, lines, jokes) and
+  say they are fan-made and not affiliated with the rights holders.
 
 ## Working with a real TV
 

@@ -40,6 +40,7 @@ command and about 2-3 s for a model reply. Details, decisions and numbers: `docs
 | `server/` | Edge server, fast parser, one-model brain client, title lookup, telemetry dashboard, tests |
 | `server/pi/` | systemd user units and the mode switch for the Pi stack |
 | `server/personas.example.toml` | Example characters: copy to `data/personas.toml` and edit |
+| `characters/` | Character packs. `breaking-bad/`: the Jesse, Walter, Heisenberg and Saul pack used at home (text only, no voices) |
 | `voice/speech/` | Speech-to-text fine-tuning loop on real use |
 | `voice/teacher/` | Teacher models: voice cloning (Chatterbox), brain and chat distillation, line pre-rendering |
 | `voice/piper/` | Small CPU character voices (Piper) trained from the teacher |
@@ -53,7 +54,8 @@ command and about 2-3 s for a model reply. Details, decisions and numbers: `docs
 You need: a Google TV or Android TV with network debugging on, a Raspberry Pi 5 (or any Linux box) on the
 same network, `adb`, a JDK and the Android SDK (build-tools and one platform) on your computer.
 
-1. Characters: `cp server/personas.example.toml data/personas.toml` and edit names, lines and voices.
+1. Characters: `cp server/personas.example.toml data/personas.toml` and edit names, lines and voices, or
+   start from a pack in `characters/`.
 2. Models: the server needs a speech-to-text model (Moonshine ONNX), a GGUF model for llama.cpp, a speech
    check model (Silero VAD) and Piper voices. None are in the repo. `voice/` holds the scripts that train
    ours; `docs/architecture.md` lists what each part expects.
@@ -82,8 +84,9 @@ Recordings and turn logs stay in the server's `TURN_LOG` folder.
 ## Voices
 
 Only use recordings you have the rights to use, and do not publish voice models or datasets of real
-people or copyrighted characters without permission. The repository ships no voices, recordings or
-character data.
+people or copyrighted characters without permission. The repository ships no voices, recordings or show
+material. The character packs are fan-made text (names, persona prompts and lines written for this
+project); they are not affiliated with or endorsed by the shows' rights holders.
 
 ## License
 
