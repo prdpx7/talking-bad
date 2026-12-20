@@ -63,7 +63,8 @@ def _fetch(q: str, timeout: float) -> list[dict]:
             app = SERVICES.get(tech)
             if app and url and app not in links:
                 links[app] = url.replace("http://", "https://")
-        out.append({"title": n["content"]["title"], "year": n["content"].get("originalReleaseYear"), "links": links})
+        out.append({"title": n["content"]["title"], "year": n["content"].get("originalReleaseYear"), "links": links,
+                    "type": n.get("objectType") or ""})
     return out
 
 
@@ -132,6 +133,14 @@ def _best(q: str) -> dict | None:
     return best if best and score >= 0.75 else None  # else not the title the user said
 
 
+def search_text(entry: dict) -> str:
+    """What to type into Google TV's search: the title plus "movie" or "show". A bare title that reads like
+    chat makes Google's assistant answer aloud (20 Dec: "Dude" got a spoken "Ho Ho Ho"; "Dude movie" went
+    straight to results, silent). Entries cached before the type was kept get the bare title."""
+    kind = {"MOVIE": "movie", "SHOW": "show"}.get(entry.get("type") or "", "")
+    return f'{entry["title"]} {kind}'.strip()
+
+
 def find(q: str, installed: list[str], named: str = "", screen: str = "") -> dict | None:
     """{"app", "url", "title"} for the best match, or None (then the caller searches as before)."""
     best = _best(q)
@@ -145,7 +154,7 @@ def find(q: str, installed: list[str], named: str = "", screen: str = "") -> dic
     if not have:
         return None
     app = min(have, key=lambda a: PREFER.index(a) if a in PREFER else 99)
-    return {"app": app, "url": best["links"][app], "title": best["title"]}
+    return {"app": app, "url": best["links"][app], "title": best["title"], "search": search_text(best)}
 
 
 def offer(q: str, installed: list[str], mine: list[str], screen: str = "") -> dict | None:
@@ -161,12 +170,13 @@ def offer(q: str, installed: list[str], mine: list[str], screen: str = "") -> di
     ok = [a for a in links if a in installed and (a in mine or a == "YouTube")]
     if ok:
         app = min(ok, key=lambda a: mine.index(a) if a in mine else 99)  # the user's order, not the open app
-        return {"app": app, "url": links[app], "title": best["title"], "have": True}
+        return {"app": app, "url": links[app], "title": best["title"], "have": True, "search": search_text(best)}
     rank = sorted(links, key=lambda a: (a not in installed, PREFER.index(a) if a in PREFER else 99))
     if not rank:
         return None
     app = rank[0]
-    return {"app": app, "url": links[app], "title": best["title"], "have": False, "installed": app in installed}
+    return {"app": app, "url": links[app], "title": best["title"], "have": False, "installed": app in installed,
+            "search": search_text(best)}
 
 
 def prefetch(q: str) -> None:

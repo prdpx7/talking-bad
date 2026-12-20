@@ -551,11 +551,11 @@ def main():
                 return t
         return ""
 
-    def title_action(title: str, prefer: list, pkg: str, url: str) -> dict:
+    def title_action(title: str, prefer: list, pkg: str, url: str, search: str = "") -> dict:
         """Open a title the way a person would: Google TV's search, its title page, then the first service in
         `prefer` that has it. The catalogue's link is only the fallback: Netflix opens its home page for a
         title link (20 Dec, "Inception"), so it never goes first."""
-        return {"type": "find_title", "query": title, "prefer": prefer,
+        return {"type": "find_title", "query": title, "search": search or title, "prefer": prefer,
                 "fallback": [{"type": "open_url", "package": pkg, "url": url}]}
 
     sub_offer: list = []  # [time, where.offer()] while "open it anyway?" waits for a yes or no
@@ -862,7 +862,7 @@ def main():
                 if said == "yes" and apps.get(o["app"]):
                     offered = ({"action": "search", "app": o["app"], "query": o["title"], "level": 0,
                                 "say": random_line(persona, "open_app").format(app=o["app"], level=0, query="")},
-                               [title_action(o["title"], [o["app"]], apps[o["app"]], o["url"])])
+                               [title_action(o["title"], [o["app"]], apps[o["app"]], o["url"], o.get("search", ""))])
                 elif said == "no":
                     offered = ({"action": "chat", "app": "", "query": "", "level": 0,
                                 "say": persona_line(persona, "sub_declined", SUB_DECLINED)}, [])
@@ -977,7 +977,7 @@ def main():
                 got = where.offer(d["query"], list(apps), mine, state["screen"])
                 if got and got["have"]:  # Google TV's search and title page, the user's order of services; the
                     d["app"], d["query"] = got["app"], got["title"]  # catalogue's link only if that page fails
-                    actions = [title_action(got["title"], prefer, apps[got["app"]], got["url"])]
+                    actions = [title_action(got["title"], prefer, apps[got["app"]], got["url"], got.get("search", ""))]
                 elif got:  # only on a service the user does not pay for: say so and ask, never open YouTube instead
                     key, lines = ("need_sub", NEED_SUB) if got["installed"] else ("not_here", NOT_HERE)
                     say = persona_line(persona, key, lines).format(app=got["app"], query=got["title"], level=0)
@@ -998,7 +998,7 @@ def main():
                 hit = where.find(d["query"], list(apps), named, state["screen"])  # the title page, no search hop
                 if hit and apps.get(hit["app"]):
                     d["app"], d["query"] = hit["app"], hit["title"]
-                    actions = [title_action(hit["title"], [hit["app"]], apps[hit["app"]], hit["url"])]
+                    actions = [title_action(hit["title"], [hit["app"]], apps[hit["app"]], hit["url"], hit.get("search", ""))]
                     opening = persona.get("lines", {}).get("open_app")
                     if opening:
                         import random

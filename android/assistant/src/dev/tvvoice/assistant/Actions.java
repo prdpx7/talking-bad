@@ -167,7 +167,7 @@ final class Actions {
         }
     }
 
-    /** {"type": "find_title", "query": title, "prefer": [service names], "fallback": [actions]}: Google TV's own
+    /** {"type": "find_title", "query": title, "search": text to search, "prefer": [service names], "fallback": [actions]}: Google TV's own
      *  search finds the title and the services that have it; the best included one opens (never rent or buy).
      *  Without a title page or an included service, runs the fallback actions instead (e.g. a YouTube search). */
     private static boolean findTitle(Context c, JSONObject a, AccessService acc) throws Exception {
@@ -178,7 +178,9 @@ final class Actions {
         if (acc != null) {
             step("Finding “" + a.getString("query") + "”…");
             c.startActivity(new Intent("android.search.action.GLOBAL_SEARCH")
-                    .putExtra(android.app.SearchManager.QUERY, a.getString("query")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    .putExtra(android.app.SearchManager.QUERY, a.optString("search", a.getString("query")))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));  // "Dude movie", not "Dude": a bare title that reads
+                                                                // like chat makes Google's assistant answer aloud
             app = acc.openTitle(prefer, 9000);
         }
         Log.i(Config.TAG, "find_title " + a.optString("query") + " -> " + app);
