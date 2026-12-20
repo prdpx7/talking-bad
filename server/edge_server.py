@@ -303,12 +303,8 @@ def main():
     vad = SpeechCheck(os.environ["VAD"]) if os.environ.get("VAD") else None
     log.info("speech check: %s", os.environ.get("VAD") or "off")
 
-    lore_words = {w for p in cfg["persona"].values() for w in re.findall(r"\b[A-Z][a-z]{2,}\b", p.get("lore", ""))}
-    lore_words -= {"The", "His", "Her", "Says", "Loved", "Drove", "Drives", "Works", "Lines", "Black", "Wife", "Son",
-                   "Partner", "Clients", "Brother", "Not", "Albuquerque", "Better", "Call", "Say", "Gray",
-                   "Matter", "Former", "No", "Later", "Co", "Lines", "Toyota", "Pontiac", "Chrysler", "Cadillac",
-                   "Aztek", "Tercel", "Mike", "Drives", "Drove", "Loved"}
-    lore_words -= {w.capitalize() for p in cfg["persona"].values() for n in p.get("names", []) for w in n.split()}
+    # people from the characters' lives (personas.toml lore_people): a question naming one goes to chat
+    lore_words = {n for p in cfg["persona"].values() for n in p.get("lore_people", [])}
     LORE_NAMES = re.compile(r"\b(?:" + "|".join(sorted(map(re.escape, lore_words))) + r")\b", re.I) if lore_words \
         else re.compile(r"(?!x)x")
 

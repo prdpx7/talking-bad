@@ -119,7 +119,7 @@ A turn:
    user turned down. Suggestions are English-language titles unless the user asks for Hindi, Bollywood or
    an Indian actor (Hindi titles sound wrong in the English voices); a suggested Indian title the user did
    not ask for is swapped for one of the config's `picks` (list: `INDIAN_TITLES`, default
-   `indian-titles.json`). A question that names someone from the characters' lives ("who is your wife?") goes to
+   `indian-titles.json`). A question that names someone from the characters' lives (`lore_people` in `personas.toml`) goes to
    chat, not web search. A sentence ends at "!", "?" or a single period, never at an ellipsis.
 7. Actions: `brain.plan_actions` turns the decision into app actions. A search with no app
    named becomes `find_title` (priority `prefer_apps`, default Netflix, Prime Video,
