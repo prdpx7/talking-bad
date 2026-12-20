@@ -183,8 +183,9 @@ final class Actions {
         }
         Log.i(Config.TAG, "find_title " + a.optString("query") + " -> " + app);
         if (app == null) {
-            step("Not on your apps. Searching YouTube…");
             JSONArray fb = a.optJSONArray("fallback");
+            boolean link = fb != null && fb.length() > 0 && "open_url".equals(fb.getJSONObject(0).optString("type"));
+            if (!link) step("Not on your apps. Searching YouTube…");  // a title link names its own app
             return fb != null && fb.length() > 0 && run(c, fb) == 0;
         }
         String pkg = packageOf(c, app);

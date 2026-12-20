@@ -170,6 +170,7 @@ public class AccessService extends AccessibilityService {
             SystemClock.sleep(200);
         }
         if (root == null) return null;
+        Actions.step("Found it. Checking your apps…");
         SystemClock.sleep(SEEN_MS);  // let the title page be seen before anything moves
         AccessibilityNodeInfo ways = null;
         for (AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByText("ways to watch")) {
@@ -197,6 +198,11 @@ public class AccessService extends AccessibilityService {
                         name = String.valueOf(pick.getText()).replaceFirst("(?i)^Open in ", "").trim();
                     }
                     if (PAID.matcher(String.valueOf(pick.getText())).find()) return null;
+                    for (AccessibilityNodeInfo r : rows) {  // walk the focus down to the choice, row by row
+                        if (r.equals(pick)) break;
+                        focus(r);
+                        SystemClock.sleep(STEP_MS);
+                    }
                     choose(pick, name);
                     return click(pick) ? name : null;
                 }
@@ -216,7 +222,9 @@ public class AccessService extends AccessibilityService {
         return null;
     }
 
-    private static final long SEEN_MS = 450, CHOSEN_MS = 750;
+    // Paced like a person with a remote (20 Dec, "make it look like some agent is acting"): the title page is held,
+    // the focus walks down the services list one row at a time, rests on the choice, then presses it.
+    private static final long SEEN_MS = 900, STEP_MS = 400, CHOSEN_MS = 900;
 
     /** Show the choice before pressing it: the focus moves to the service and the pill names it (20 Dec: the
      *  page opened with JioHotstar focused and Netflix opened 100 ms later, which looked like a wrong press). */
