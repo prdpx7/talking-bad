@@ -1,0 +1,1055 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>How Talking Bad works</title>
+<style>
+:root {
+  color-scheme: light;
+  --bg: #ffffff; --surface: #ffffff; --soft: #f5f5f3; --code: #f1f1ee;
+  --text: #1b1b1b; --muted: #5e5e5e; --faint: #8a8a8a; --line: #e3e3e0;
+  --link: #1f6fc8; --s1: #257de0; --s2: #f47230; --s3: #00b894;
+  --box: #fafaf8; --boxline: #c9c9c4; --tvc: #257de0; --pic: #00a07f; --pcc: #d0611f;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --bg: #191919; --surface: #191919; --soft: #222221; --code: #262625;
+    --text: #ececec; --muted: #a6a6a6; --faint: #7c7c7c; --line: #333331;
+    --link: #6aaef5; --s1: #338ced; --s2: #e76624; --s3: #00a888;
+    --box: #202020; --boxline: #4a4a47; --tvc: #5aa2f0; --pic: #19b894; --pcc: #ec7a3a;
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.7 system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--link); text-decoration: none; }
+a:hover { text-decoration: underline; }
+code, pre { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 0.86em; }
+code { background: var(--code); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+a.f { font-family: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, monospace; font-size: 0.86em; background: var(--code); padding: 0.1em 0.35em; border-radius: 4px; overflow-wrap: anywhere; }
+pre { background: var(--code); padding: 14px 16px; border-radius: 8px; overflow-x: auto; line-height: 1.55; margin: 12px 0 18px; }
+pre code { background: none; padding: 0; font-size: 0.82rem; overflow-wrap: normal; }
+pre .c { color: var(--faint); }
+.layout { display: grid; grid-template-columns: 250px minmax(0, 1fr); max-width: 1180px; margin: 0 auto; gap: 48px; padding: 0 28px; }
+nav.toc { position: sticky; top: 0; align-self: start; max-height: 100vh; overflow-y: auto; padding: 36px 0 40px; font-size: 14px; line-height: 1.45; }
+nav.toc .brand { font-weight: 650; font-size: 15px; margin-bottom: 14px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; }
+nav.toc > ol > li { margin: 10px 0 2px; font-weight: 600; }
+nav.toc ol ol { margin: 4px 0 0; padding-left: 12px; border-left: 1px solid var(--line); }
+nav.toc ol ol li { font-weight: 400; margin: 3px 0; }
+nav.toc a { color: var(--muted); }
+nav.toc a:hover, nav.toc a.on { color: var(--text); text-decoration: none; }
+main { padding: 36px 0 120px; max-width: 780px; min-width: 0; }
+header.hero { padding: 8px 0 28px; border-bottom: 1px solid var(--line); margin-bottom: 8px; }
+.kicker { color: var(--muted); font-size: 14px; letter-spacing: 0.02em; text-transform: uppercase; font-weight: 600; }
+h1 { font-size: 40px; line-height: 1.15; margin: 10px 0 16px; letter-spacing: -0.015em; }
+h2 { font-size: 28px; line-height: 1.25; margin: 76px 0 12px; letter-spacing: -0.01em; padding-top: 8px; }
+h3 { font-size: 21px; line-height: 1.3; margin: 44px 0 8px; }
+h4 { font-size: 16.5px; margin: 26px 0 6px; }
+h2 .num { color: var(--faint); font-weight: 500; margin-right: 8px; }
+.lede { font-size: 19px; color: var(--muted); margin: 0 0 14px; }
+p { margin: 0 0 14px; }
+ul, ol { padding-left: 22px; margin: 0 0 14px; }
+li { margin: 4px 0; }
+.meta { font-size: 14px; color: var(--faint); }
+table { border-collapse: collapse; width: 100%; margin: 10px 0 18px; font-size: 15px; line-height: 1.45; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-weight: 600; color: var(--muted); font-size: 13.5px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+tr.live td { font-weight: 600; }
+.callout { border-left: 3px solid var(--line); background: var(--soft); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 18px 0; font-size: 16px; }
+.callout > :last-child { margin-bottom: 0; }
+.callout .label { display: block; font-size: 12.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.callout.idea { border-left-color: var(--s1); }
+.callout.story { border-left-color: var(--s2); }
+.callout.why { border-left-color: var(--s3); }
+.learn { margin: 16px 0 8px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 8px; font-size: 15px; }
+.learn .label { font-size: 12.5px; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: var(--muted); }
+.learn ul { list-style: none; padding: 0; margin: 6px 0 0; }
+.learn li { margin: 5px 0; }
+.tag { display: inline-block; min-width: 54px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; margin-right: 8px; text-align: center; line-height: 18px; }
+figure { margin: 24px 0; }
+figure svg { width: 100%; height: auto; display: block; }
+figcaption { font-size: 14px; color: var(--muted); margin-top: 8px; }
+.diagram text { font: 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--text); }
+.diagram .small { font-size: 11.5px; fill: var(--muted); }
+.diagram .title { font-size: 14px; font-weight: 650; }
+.diagram .box { fill: var(--box); stroke: var(--boxline); stroke-width: 1.2; }
+.diagram .zone { fill: none; stroke-width: 1.5; stroke-dasharray: 5 4; }
+.diagram .arrow { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.diagram .ahead { fill: var(--muted); }
+.diagram .hot { stroke: var(--s2); }
+.diagram .cache { fill: var(--s1); opacity: 0.18; }
+.diagram .newtok { fill: var(--s2); opacity: 0.28; }
+.turn { border: 1px solid var(--line); border-radius: 8px; margin: 18px 0; overflow: hidden; font-size: 15px; }
+.turn .head { background: var(--soft); padding: 8px 14px; font-weight: 600; font-size: 14px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.turn .head span { color: var(--muted); font-weight: 400; }
+.turn dl { margin: 0; padding: 10px 14px; display: grid; grid-template-columns: 130px 1fr; gap: 4px 14px; }
+.turn dt { color: var(--muted); }
+.turn dd { margin: 0; }
+details { margin: 8px 0 16px; }
+details summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.steps { counter-reset: step; list-style: none; padding: 0; }
+.steps > li { counter-increment: step; position: relative; padding-left: 40px; margin: 10px 0; }
+.steps > li::before { content: counter(step); position: absolute; left: 0; top: 2px; width: 26px; height: 26px; border-radius: 50%; background: var(--soft); border: 1px solid var(--line); font-size: 13px; font-weight: 650; text-align: center; line-height: 25px; color: var(--muted); }
+.grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin: 16px 0; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; font-size: 15px; }
+.card h4 { margin: 0 0 4px; }
+.card p:last-child { margin-bottom: 0; }
+.chart { position: relative; }
+.chart svg { width: 100%; height: auto; display: block; overflow: visible; }
+.chart text { font: 12px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; fill: var(--muted); }
+.chart .val { fill: var(--text); font-weight: 600; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 13.5px; color: var(--muted); margin: 0 0 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+.tip { position: absolute; pointer-events: none; background: var(--text); color: var(--bg); font-size: 13px; line-height: 1.4; padding: 6px 9px; border-radius: 6px; white-space: nowrap; opacity: 0; transition: opacity 0.08s; z-index: 5; }
+.tip b { font-weight: 650; }
+@media (max-width: 980px) {
+  .layout { grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0 18px; }
+  nav.toc { display: none; }
+  main { min-width: 0; }
+  table { display: block; overflow-x: auto; }
+  h1 { font-size: 32px; }
+  h2 { font-size: 24px; }
+  .grid2 { grid-template-columns: 1fr; }
+  .turn dl { grid-template-columns: 1fr; }
+}
+@media print { nav.toc { display: none; } .layout { display: block; } }
+</style>
+</head>
+<body>
+<div class="layout">
+<nav class="toc" aria-label="Contents">
+  <div class="brand">How Talking Bad works</div>
+  <ol>
+    <li><a href="#big-picture">1. The big picture</a>
+      <ol><li><a href="#machines">Three machines</a></li><li><a href="#one-turn">One turn</a></li><li><a href="#latency">Where the time goes</a></li></ol></li>
+    <li><a href="#tv">2. The TV app</a>
+      <ol><li><a href="#assistant-role">Becoming the assistant</a></li><li><a href="#remote-mic">The remote's microphone</a></li><li><a href="#streaming">Streaming both ways</a></li><li><a href="#actions">Actions on the TV</a></li><li><a href="#opening-titles">Opening a title</a></li><li><a href="#no-gradle">Building the app</a></li></ol></li>
+    <li><a href="#pi">3. The Pi server</a>
+      <ol><li><a href="#processes">Processes and modes</a></li><li><a href="#vad">Speech check</a></li><li><a href="#stt">Speech to text</a></li><li><a href="#persona">Who answers</a></li><li><a href="#parser">The fast parser</a></li><li><a href="#llm">The language model</a></li><li><a href="#kv">The KV cache</a></li><li><a href="#guards">Guards</a></li><li><a href="#state">Short-term state</a></li><li><a href="#where">Where a title streams</a></li><li><a href="#picks">Picks, jokes, greetings</a></li><li><a href="#web">Web questions</a></li><li><a href="#tts">Voices</a></li><li><a href="#telemetry">Turn log</a></li></ol></li>
+    <li><a href="#progress">4. Progress since day one</a>
+      <ol><li><a href="#timeline">Day by day</a></li><li><a href="#p-stt">Speech to text</a></li><li><a href="#p-brain">Action model</a></li><li><a href="#p-chat">Chat and memory</a></li><li><a href="#p-one">One-model students</a></li><li><a href="#p-voices">Voices</a></li><li><a href="#p-latency">Speed in real use</a></li><li><a href="#p-train">Training speed</a></li></ol></li>
+    <li><a href="#finetune">5. How to fine-tune</a>
+      <ol><li><a href="#ft-basics">The basics</a></li><li><a href="#ft-stt">Speech to text</a></li><li><a href="#ft-brain">The brain</a></li><li><a href="#ft-voices">Character voices</a></li><li><a href="#ft-settings">Settings we used</a></li></ol></li>
+    <li><a href="#lessons">6. Lessons</a></li>
+    <li><a href="#rejected">7. Options we dropped</a></li>
+    <li><a href="#glossary">8. Glossary</a></li>
+    <li><a href="#reading">9. Reading path</a></li>
+  </ol>
+</nav>
+
+<main>
+<header class="hero">
+  <div class="kicker">Explainer for readers with a computer science degree</div>
+  <h1>How Talking Bad works</h1>
+  <p class="lede">You press the mic button on the TV remote and say "Jesse, put on something funny". A few seconds later, Jesse answers in his own voice and the TV opens a comedy. Nothing goes to the cloud.</p>
+  <p>This page explains each part of the system. It also shows how the models got better each day, with the real numbers, and how to fine-tune them yourself with the commands we ran.</p>
+  <p>Each topic has the same parts. First the general idea. Then how this project uses it, why, and the measured numbers. At the end, links to learn more. File names link to the code in the <a href="https://github.com/prdpx7/talking-bad">talking-bad repository</a>.</p>
+  <p class="meta">Updated 21 Dec 2026. More detail is in <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/docs/architecture.md">docs/architecture.md</a>.</p>
+</header>
+
+<!-- ============================== 1 ============================== -->
+<h2 id="big-picture"><span class="num">1</span>The big picture</h2>
+<p>Most voice assistants send your voice to a data center. This one does not. A Raspberry Pi in the house answers every request. A PC with a GPU trains the models, but it never answers a request. Most design choices on this page follow from this rule.</p>
+
+<h3 id="machines">Three machines</h3>
+<figure class="diagram">
+<svg viewBox="0 0 900 340" role="img" aria-label="The TV, the Raspberry Pi and the PC, and the data that moves between them">
+  <defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker></defs>
+  <rect x="10" y="20" width="230" height="300" rx="12" class="zone" style="stroke:var(--tvc)"/>
+  <text x="26" y="46" class="title">Google TV (Sony)</text><text x="26" y="64" class="small">Android 12, remote with a mic button</text>
+  <rect x="26" y="84" width="198" height="46" rx="8" class="box"/><text x="40" y="104">Remote mic button</text><text x="40" y="120" class="small">Bluetooth LE to the TV</text>
+  <rect x="26" y="146" width="198" height="62" rx="8" class="box"/><text x="40" y="166">TV app (plain Java)</text><text x="40" y="182" class="small">records 16 kHz audio, plays</text><text x="40" y="197" class="small">replies, does the actions</text>
+  <rect x="26" y="224" width="198" height="76" rx="8" class="box"/><text x="40" y="244">Apps and system</text><text x="40" y="260" class="small">Netflix, Prime Video, JioHotstar,</text><text x="40" y="275" class="small">YouTube, Google TV search,</text><text x="40" y="290" class="small">volume, picture settings</text>
+  <rect x="335" y="20" width="230" height="300" rx="12" class="zone" style="stroke:var(--pic)"/>
+  <text x="351" y="46" class="title">Raspberry Pi 5</text><text x="351" y="64" class="small">4 ARM cores, 16 GB, no GPU</text>
+  <rect x="351" y="84" width="198" height="62" rx="8" class="box"/><text x="365" y="104">Edge server (Python)</text><text x="365" y="120" class="small">speech check, speech to text,</text><text x="365" y="135" class="small">parser, guards, voices</text>
+  <rect x="351" y="162" width="198" height="62" rx="8" class="box"/><text x="365" y="182">llama-server</text><text x="365" y="198" class="small">fine-tuned 1.2B model, one</text><text x="365" y="213" class="small">memory slot per character</text>
+  <rect x="351" y="240" width="198" height="60" rx="8" class="box"/><text x="365" y="260">Turn log and dashboard</text><text x="365" y="276" class="small">each turn: audio, times,</text><text x="365" y="291" class="small">decision, context</text>
+  <rect x="660" y="20" width="230" height="300" rx="12" class="zone" style="stroke:var(--pcc)"/>
+  <text x="676" y="46" class="title">PC with an RTX 5090</text><text x="676" y="64" class="small">training and test data only</text>
+  <rect x="676" y="84" width="198" height="46" rx="8" class="box"/><text x="690" y="104">Speech-to-text training</text><text x="690" y="120" class="small">labels from real turns</text>
+  <rect x="676" y="146" width="198" height="46" rx="8" class="box"/><text x="690" y="166">Brain training</text><text x="690" y="182" class="small">35B teacher, 1.2B student</text>
+  <rect x="676" y="208" width="198" height="46" rx="8" class="box"/><text x="690" y="228">Character voices</text><text x="690" y="244" class="small">dataset, teacher, Piper</text>
+  <rect x="676" y="270" width="198" height="36" rx="8" class="box"/><text x="690" y="293">Benchmarks, replay</text>
+  <text x="287" y="140" class="small" text-anchor="middle">audio, screen</text>
+  <path d="M242,150 L333,150" class="arrow" marker-end="url(#ah)"/>
+  <path d="M333,186 L242,186" class="arrow" marker-end="url(#ah)"/>
+  <text x="287" y="204" class="small" text-anchor="middle">actions, voice</text>
+  <text x="612" y="140" class="small" text-anchor="middle">new models,</text><text x="612" y="153" class="small" text-anchor="middle">after the gate</text>
+  <path d="M658,168 L567,168" class="arrow hot" marker-end="url(#ah)"/>
+  <path d="M567,270 L658,270" class="arrow" marker-end="url(#ah)"/>
+  <text x="612" y="260" class="small" text-anchor="middle">recordings</text>
+</svg>
+<figcaption>The TV and the Pi answer requests. The PC only trains models. A new model goes to the Pi only after it passes a benchmark gate.</figcaption>
+</figure>
+<p><strong>The TV</strong> runs our Android app. The app replaced Google Assistant as the TV's assistant. It records the remote's microphone and streams the audio to the Pi. Then it plays the reply and does the actions, for example opening an app or changing the volume.</p>
+<p><strong>The Raspberry Pi 5</strong> runs the edge server. This is one Python process and one <code>llama-server</code> process with a small fine-tuned language model. Everything that understands and answers a request runs here.</p>
+<p><strong>The PC</strong> has an NVIDIA RTX 5090 GPU. It turns real use into training data, trains new models, builds the character voices and runs benchmarks.</p>
+<div class="callout why"><span class="label">Why split it this way</span>
+A GPU server would answer faster. But then the TV stops working when the PC is off, busy or restarting. The Pi is always on and uses a few watts. The cost is that each model that answers a request must be small and fast on a CPU. For this reason, much of the project is about making small models good: fine-tuning, distillation and careful tests.
+</div>
+
+<h3 id="one-turn">One turn, step by step</h3>
+<p>A turn is one press of the button. The user speaks once and the assistant answers once. These are the steps, in order.</p>
+<ol class="steps">
+  <li><strong>Button.</strong> The remote sends the press over Bluetooth Low Energy. Google's remote service on the TV starts the default assistant, which is our app.</li>
+  <li><strong>Record.</strong> The app records 16 kHz mono audio. It checks that the audio comes from the remote and not from the TV's own microphone.</li>
+  <li><strong>Stream up.</strong> The app streams the audio to the Pi while the user talks. A header tells the Pi the installed apps, the app on screen, the volume and what is playing.</li>
+  <li><strong>Speech check.</strong> A small neural network checks that the clip has speech. A silent clip stops here.</li>
+  <li><strong>Speech to text.</strong> A fine-tuned Moonshine model writes the words. It knows English and Hinglish.</li>
+  <li><strong>Who answers.</strong> A character name in the sentence picks the character: Jesse, Walter, Heisenberg or Saul. If there is no name, the last character keeps answering.</li>
+  <li><strong>Decide.</strong> Fixed patterns match clear commands such as "volume 20" in less than 1 ms. All other sentences go to the language model. It writes an action and the character's reply in one pass.</li>
+  <li><strong>Check.</strong> Guards stop actions that the words do not support. For example, the TV goes off only if the user said so.</li>
+  <li><strong>Plan.</strong> The server turns the decision into TV actions. For a title, it finds the streaming service that has it.</li>
+  <li><strong>Voice.</strong> If the reply is a recorded line, the recorded clip plays. Other text goes to a small fast voice model, one sentence at a time.</li>
+  <li><strong>Stream down.</strong> The first line of the response has the actions and the first sentence as audio. More sentences follow when they are ready.</li>
+  <li><strong>Act and speak.</strong> The app plays the audio and does the actions. The Pi saves the whole turn.</li>
+</ol>
+<figure class="diagram">
+<svg viewBox="0 0 900 290" role="img" aria-label="The path of one turn through the edge server">
+  <defs><marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" class="ahead"/></marker></defs>
+  <rect x="10" y="40" width="120" height="56" rx="8" class="box"/><text x="22" y="64">Audio in</text><text x="22" y="82" class="small">chunked HTTP</text>
+  <rect x="155" y="40" width="125" height="56" rx="8" class="box"/><text x="167" y="64">Speech check</text><text x="167" y="82" class="small">Silero VAD</text>
+  <rect x="305" y="40" width="150" height="56" rx="8" class="box"/><text x="317" y="64">Speech to text</text><text x="317" y="82" class="small">Moonshine, 0.15-0.5 s</text>
+  <rect x="480" y="40" width="140" height="56" rx="8" class="box"/><text x="492" y="64">Who answers</text><text x="492" y="82" class="small">name, follow-ups</text>
+  <rect x="650" y="14" width="230" height="44" rx="8" class="box"/><text x="662" y="34">Fast parser</text><text x="662" y="50" class="small">clear commands, under 1 ms</text>
+  <rect x="650" y="78" width="230" height="44" rx="8" class="box" style="stroke:var(--s2)"/><text x="662" y="98">Language model</text><text x="662" y="114" class="small">action and reply, about 1-2 s</text>
+  <path d="M130,68 L155,68" class="arrow" marker-end="url(#ah2)"/><path d="M280,68 L305,68" class="arrow" marker-end="url(#ah2)"/>
+  <path d="M455,68 L480,68" class="arrow" marker-end="url(#ah2)"/><path d="M620,60 L650,40" class="arrow" marker-end="url(#ah2)"/>
+  <path d="M620,76 L650,96" class="arrow" marker-end="url(#ah2)"/>
+  <path d="M217,96 L217,112" class="arrow"/><text x="217" y="126" class="small" text-anchor="middle">silence: "say again", stop</text>
+  <rect x="650" y="170" width="230" height="56" rx="8" class="box"/><text x="662" y="194">Guards</text><text x="662" y="212" class="small">costly actions need the words</text>
+  <rect x="395" y="170" width="225" height="56" rx="8" class="box"/><text x="407" y="194">Plan actions</text><text x="407" y="212" class="small">title lookup, offers, picks, jokes</text>
+  <rect x="165" y="170" width="200" height="56" rx="8" class="box"/><text x="177" y="194">Voice</text><text x="177" y="212" class="small">recorded clip or Piper</text>
+  <rect x="10" y="170" width="125" height="56" rx="8" class="box"/><text x="22" y="194">NDJSON out</text><text x="22" y="212" class="small">to the TV app</text>
+  <path d="M765,122 L765,170" class="arrow" marker-end="url(#ah2)"/><path d="M880,36 C 898,36 898,198 882,198" class="arrow" marker-end="url(#ah2)"/>
+  <path d="M650,198 L620,198" class="arrow" marker-end="url(#ah2)"/><path d="M395,198 L365,198" class="arrow" marker-end="url(#ah2)"/><path d="M165,198 L135,198" class="arrow" marker-end="url(#ah2)"/>
+  <text x="10" y="266" class="small">The server writes each turn to the turn log: audio, the words heard, the decision, the actions, times, models and context.</text>
+</svg>
+<figcaption>The path of one turn in the edge server. A clear command goes to the fast parser and never reaches the language model.</figcaption>
+</figure>
+<p>This is a real turn from the evening of 20 December, as the dashboard shows it. It also had a bug, which <a href="#lessons">section 6</a> explains.</p>
+<div class="turn">
+  <div class="head">22:40:44 · Walter <span>screen: Google TV home</span></div>
+  <dl>
+    <dt>Before</dt><dd>Walter suggested "The Social Network", then "Parasite", then "Inception", 12 s before this turn.</dd>
+    <dt>Heard</dt><dd>"Alright then, play it"</dd>
+    <dt>Decision</dt><dd>The language model chose <code>search</code>, app Netflix, title "Inception".</dd>
+    <dt>Reply</dt><dd>"Playing Inception now. Pay attention to the details."</dd>
+    <dt>Times</dt><dd>speech 2.68 s, speech to text 0.32 s, model 1.72 s, voice 0.39 s. First audio 2.43 s after the user stopped talking.</dd>
+    <dt>Models</dt><dd>speech <code>moon-20261214</code>, model <code>one12g-Q4_0</code>, voice <code>walter.onnx</code></dd>
+  </dl>
+</div>
+<p>The model knew that "play it" meant "Inception". It knew this because it reads the whole conversation. Rules alone cannot do this well.</p>
+
+<h3 id="latency">Where the time goes</h3>
+<p>We measure latency from the end of the user's speech to the first reply audio. Two real turns show the two paths. The fast parser handled the first one. The language model decided the second one.</p>
+<figure>
+  <div class="legend" id="lat-legend"></div>
+  <div class="chart" id="lat-chart"></div>
+  <figcaption>Time to first audio for two real turns on 20 Dec, by stage. On the parser path, "decision" is server work around the parse. Hover a segment to see its value.</figcaption>
+  <details><summary>Data table</summary>
+    <table><thead><tr><th>Turn</th><th class="n">Speech to text</th><th class="n">Decision</th><th class="n">Voice</th><th class="n">First audio</th></tr></thead>
+    <tbody><tr><td>Parsed command, "Play Dud", 22:58</td><td class="n">0.20 s</td><td class="n">0.44 s</td><td class="n">0.16 s</td><td class="n">0.80 s</td></tr>
+    <tr><td>Model decision, "Alright then, play it", 22:40</td><td class="n">0.32 s</td><td class="n">1.72 s</td><td class="n">0.39 s</td><td class="n">2.43 s</td></tr></tbody></table>
+  </details>
+</figure>
+<p>The language model takes most of the time. On the Pi, the 1.2B model reads about 140 tokens per second. It writes about 15 tokens per second. For this reason the fast parser exists, the action line is short, and the Pi speaks each sentence while the model writes the next one.</p>
+
+<!-- ============================== 2 ============================== -->
+<h2 id="tv"><span class="num">2</span>The TV app</h2>
+<p>The TV app is in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/android/assistant">android/assistant/</a>. It is plain Java in about ten classes. It uses no third-party libraries and no Gradle.</p>
+
+<h3 id="assistant-role">Becoming the assistant</h3>
+<p>Android has one slot for the system's voice assistant. An app fills the slot when it has a <code>VoiceInteractionService</code> and secure settings select it. When the user presses the mic button, Android starts a session with that service. This is how our app gets control.</p>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/android/assistant/src/dev/tvvoice/assistant/AssistInteractionService.java">AssistInteractionService.java</a> is the service. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/android/assistant/src/dev/tvvoice/assistant/AssistSession.java">AssistSession.java</a> is the session and its on-screen pill. The script <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/tv-assistant.sh">tools/tv-assistant.sh</a> sets the secure settings over adb. It also gives the app the <code>ASSISTANT</code> role, so a TV restart does not give the button back to Google. It saves the old values first, and <code>restore</code> puts them back.</p>
+<p>Google's own assistant keeps a listener on the TV's built-in microphone, even when it is not the assistant. That listener holds the microphone and stops our recording. So the setup blocks its microphone access while our app is the assistant.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/reference/android/service/voice/VoiceInteractionService">VoiceInteractionService</a></li>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/reference/android/app/role/RoleManager">RoleManager and system roles</a></li>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/tools/adb">Android Debug Bridge (adb)</a></li>
+</ul></div>
+
+<h3 id="remote-mic">The remote's microphone</h3>
+<p>The mic button does not make a normal key event, so an app cannot catch it. The remote talks Bluetooth LE to a system service from Google, and that service starts the default assistant. We found how the audio reaches the assistant with a probe app and a decompiled copy of the remote service. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/docs/remote-audio.md">docs/remote-audio.md</a> has the details.</p>
+<p>The remote service has two modes. If the assistant is Google's own app, the service gives it a private audio pipe. For any other assistant, it uses a legacy mode. In legacy mode it watches for a recording with the capture preset <code>VOICE_RECOGNITION</code>. When such a recording starts after a button press, the service puts the remote's audio into that recording. The recording's device then shows as <code>REMOTE_SUBMIX</code>.</p>
+<p>There is one problem. The service starts to watch only after it sees a recording start. So the first recording of a press already uses the TV's microphone. The app checks the device with <code>getRoutedDevice()</code> after it starts. It restarts the recording until the device type is <code>TYPE_REMOTE_SUBMIX</code>. The app keeps the audio from the moment of the press, so no words are lost.</p>
+<div class="callout idea"><span class="label">Digital audio</span>
+A computer stores sound as PCM, a list of numbers that measure air pressure. We record 16,000 numbers per second, 16 bits each, one channel. A 16 kHz rate keeps frequencies up to 8 kHz, and that range has the information in speech. Most speech recognizers expect 16 kHz. One second of audio is 32,000 bytes.
+</div>
+<p>The app also decides when the user stopped talking. It measures the loudness of short frames and compares it with the background noise. It stops after a quiet period, or after 8 seconds.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/reference/android/media/AudioRecord">AudioRecord</a> and <a href="https://developer.android.com/reference/android/media/MediaRecorder.AudioSource">audio sources</a></li>
+  <li><span class="tag">wiki</span><a href="https://en.wikipedia.org/wiki/Pulse-code_modulation">Pulse-code modulation</a> and <a href="https://en.wikipedia.org/wiki/Nyquist%E2%80%93Shannon_sampling_theorem">the sampling theorem</a></li>
+  <li><span class="tag">wiki</span><a href="https://en.wikipedia.org/wiki/Bluetooth_Low_Energy">Bluetooth Low Energy</a></li>
+</ul></div>
+
+<h3 id="streaming">Streaming both ways</h3>
+<p>The app does not wait for the user to finish before it uploads. The Pi does not wait for the full answer before it replies. Both directions stream over normal HTTP/1.1.</p>
+<p><strong>Upload with chunked encoding.</strong> The app opens a <code>POST /v2/voice</code> request when the user presses the button. It sends the audio in chunks while the user talks. Chunked encoding lets a client send a body before it knows the length. The TV state goes in the <code>X-TV-State</code> header.</p>
+<p><strong>Download as NDJSON.</strong> The response has one JSON object per line. The first line has the actions and the first sentence as WAV audio. Each later line has one more sentence. The app plays the first sentence while the Pi makes the second one.</p>
+<pre><code>{"heard": "volume badha de", "persona": "jesse", "actions": [{"type": "volume", "delta": 5}],
+ "voice": {"text": "Cranking it up, yo.", "format": "wav", "audio": "UklGR..."}, "timing": {...}}
+{"voice": {"text": "A second sentence, if there is one.", "format": "wav", "audio": "UklGR..."}}</code></pre>
+<div class="callout why"><span class="label">Why not WebSockets</span>
+WebSockets or WebRTC need a library or much more code. The app has no libraries. Android's <code>HttpURLConnection</code> and Python's standard library both support chunked HTTP, and NDJSON is only text.
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">spec</span><a href="https://www.rfc-editor.org/rfc/rfc9112#name-chunked-transfer-coding">RFC 9112, section 7.1, chunked transfer coding</a></li>
+  <li><span class="tag">spec</span><a href="https://github.com/ndjson/ndjson-spec">NDJSON specification</a></li>
+  <li><span class="tag">docs</span><a href="https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Transfer-Encoding">MDN, Transfer-Encoding</a></li>
+</ul></div>
+
+<h3 id="actions">Actions on the TV</h3>
+<p>The server never runs commands on the TV. It sends a list of actions from a small fixed set. The app does each action with a normal Android API in <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/android/assistant/src/dev/tvvoice/assistant/Actions.java">Actions.java</a>.</p>
+<table>
+  <thead><tr><th>Action</th><th>How the app does it</th></tr></thead>
+  <tbody>
+    <tr><td><code>open_app</code>, <code>open_url</code></td><td>Launch intents. A title link opens a title in an app.</td></tr>
+    <tr><td><code>find_title</code></td><td>Google TV search, then the title page through accessibility. The next section explains it.</td></tr>
+    <tr><td><code>media</code>, <code>seek</code></td><td>The playing app's media session: play, pause, next, seek to a time.</td></tr>
+    <tr><td><code>volume</code>, <code>mute</code></td><td><code>AudioManager</code></td></tr>
+    <tr><td><code>key</code>, <code>click_text</code>, <code>type_text</code></td><td>An accessibility service: back, home, focus moves, press a button by its label, type text.</td></tr>
+    <tr><td><code>picture</code>, <code>power</code></td><td>Sony's IP control API on the TV at <code>127.0.0.1</code>, with a pre-shared key.</td></tr>
+  </tbody>
+</table>
+<div class="callout idea"><span class="label">Intents and accessibility</span>
+An intent is an Android message that asks for an action, for example "open this app" or "search for this text". Apps declare which intents they accept. An accessibility service can read the screen's UI tree and press buttons on it. Screen readers use it. Our app uses it to press buttons on Google TV's title pages, because those pages have no API.
+</div>
+<div class="callout why"><span class="label">Why a fixed set of actions</span>
+The words come from a microphone and pass through a language model, so the server cannot trust them. The project has a rule: voice can only start fixed actions. No code builds a shell command, a link to any host, or a prompt for another agent from the words. A misheard sentence can only press the wrong button.
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/guide/components/intents-filters">Intents and intent filters</a></li>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/guide/topics/ui/accessibility/service">Create your own accessibility service</a></li>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/reference/android/media/session/MediaController">MediaController</a></li>
+  <li><span class="tag">docs</span><a href="https://pro-bravia.sony.net/develop/integrate/ip-control/index.html">Sony BRAVIA IP control</a></li>
+</ul></div>
+
+<h3 id="opening-titles">Opening a title</h3>
+<p>Each streaming app handles links differently. Netflix accepts a title link but then shows its home page. So the app does what a person with a remote does.</p>
+<ol>
+  <li>It opens Google TV's search with the title.</li>
+  <li>It waits for the title page and keeps it on screen for 900 ms. It finds the page by its "Watched it?" button.</li>
+  <li>It opens the list of services and moves the focus down one row every 400 ms. It stops at the first service in the user's order: Netflix, then Prime Video, then JioHotstar. It never presses a rent or buy row.</li>
+  <li>It waits 900 ms on the choice, then presses it. The pill shows each step, for example "Finding Inception" and "Opening in Netflix".</li>
+</ol>
+<p>The pauses are on purpose. Without them, a search page appeared and an app opened 100 ms later, and it looked like a wrong press.</p>
+<div class="callout story"><span class="label">A small change that fixed a real problem</span>
+Google TV's search goes through Google's assistant, and sometimes the assistant spoke. The TV log showed the cause. When the search text was "Dude", the assistant treated it as chat and said "Ho Ho Ho". When the text was "Dude movie", it showed results and said nothing. Now the server adds "movie" or "show" to each title. The catalogue already knows the type.
+</div>
+
+<h3 id="no-gradle">Building the app</h3>
+<p>Most Android apps use Gradle to build. This app uses one shell script, <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/android/build.sh">android/build.sh</a>. It calls the SDK tools directly. <code>aapt2</code> compiles the resources, <code>javac</code> compiles the Java, <code>d8</code> makes Android's DEX format and <code>apksigner</code> signs the APK. The build takes seconds and downloads nothing.</p>
+<p>The app name and icon come from a local folder that git does not track. Google TV keeps an app tile's name and icon until the <code>versionCode</code> changes. So a new icon needs a higher version number.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/tools/aapt2">aapt2</a>, <a href="https://developer.android.com/tools/d8">d8</a>, <a href="https://developer.android.com/tools/apksigner">apksigner</a></li>
+  <li><span class="tag">docs</span><a href="https://developer.android.com/develop/ui/views/launch/icon_design_adaptive">Adaptive icons</a></li>
+</ul></div>
+
+<!-- ============================== 3 ============================== -->
+<h2 id="pi"><span class="num">3</span>The Pi server</h2>
+<p>The edge server is <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/edge_server.py">server/edge_server.py</a>. It is one Python process that uses the standard <code>ThreadingHTTPServer</code>. These modules do the work:</p>
+<ul>
+  <li><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/commands.py">commands.py</a> is the fast parser.</li>
+  <li><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/onebrain.py">onebrain.py</a> talks to the language model.</li>
+  <li><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/brain.py">brain.py</a> has the characters, the guards and the action planner.</li>
+  <li><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/where.py">where.py</a> finds where a title streams.</li>
+  <li><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/piper_speak.py">piper_speak.py</a> speaks with the Piper voices.</li>
+  <li><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/telemetry.py">telemetry.py</a> is the dashboard.</li>
+</ul>
+
+<h3 id="processes">Processes and modes</h3>
+<p>The stack runs as systemd user units. <code>tv-edge</code> is the edge server on port 8765. <code>tv-chat</code> is llama-server with the language model on port 8284. <code>tv-telemetry</code> is the dashboard on port 8770. User units start at boot, restart after a crash and keep logs, without root.</p>
+<p>There are two modes, and one script, <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/pi/stack_mode.sh">server/pi/stack_mode.sh</a>, switches between them. The live mode is "one": one fine-tuned 1.2B model writes the action and the reply. The old "2model" mode has a 350M action model and a 1.2B chat model. It has its own copy of the server code, so a rollback is one command that we already tested.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://docs.python.org/3/library/http.server.html">Python http.server</a></li>
+  <li><span class="tag">wiki</span><a href="https://wiki.archlinux.org/title/Systemd/User">systemd user units</a></li>
+  <li><span class="tag">code</span><a href="https://github.com/ggml-org/llama.cpp/tree/master/tools/server">llama-server</a></li>
+</ul></div>
+
+<h3 id="vad">Speech check</h3>
+<p>People press the button by accident, or say nothing. Speech recognizers handle silence badly. On an empty clip they write common phrases from their training data, such as "Thank you", "So" or "Nah". So a voice activity detector checks the audio first.</p>
+<p>We use Silero VAD, a small neural network, with ONNX Runtime. It scores each 32 ms frame for speech. We looked at 109 clips from real use. Silent clips had one speech frame at most. The shortest real word, "What?", had four. So the rule is: fewer than three speech frames means silence. A silent turn skips speech to text and the model. The character says its "say again" line, and the turn does not go into the conversation.</p>
+<div class="callout idea"><span class="label">Choosing a threshold from data</span>
+We did not guess the threshold. We set it from real clips, in the gap between the two groups: 1 frame for silence, 4 frames for the shortest word. When the scores of two groups do not overlap, put the threshold in the gap. When they overlap, decide which error costs more.
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">code</span><a href="https://github.com/snakers4/silero-vad">Silero VAD</a></li>
+  <li><span class="tag">wiki</span><a href="https://en.wikipedia.org/wiki/Voice_activity_detection">Voice activity detection</a></li>
+</ul></div>
+
+<h3 id="stt">Speech to text</h3>
+<p>Speech recognition turns audio into text. Most modern models are encoder-decoder transformers. The audio becomes a spectrogram, which shows energy per frequency over time. An encoder turns it into a list of vectors. A decoder writes text tokens one at a time and looks back at those vectors.</p>
+<p>Whisper from OpenAI is the best-known open model. It always processes a 30-second window, so a 2-second command costs as much as 30 seconds of audio. On the Pi, Whisper base took 2.2 s per command and whisper.cpp small took 2.5 to 4.7 s. Moonshine is made for short live speech. Its work grows with the length of the clip. We export the fine-tuned Moonshine base to ONNX, and on the Pi it takes 0.15 to 0.5 s.</p>
+<p>The family speaks English and Hinglish. Hinglish is Hindi and English mixed, written in Latin letters, for example "volume kam karo". Standard models change Hindi words into English words that sound similar. "kam kar" becomes "come girl". So we fine-tune Moonshine on the family's real turns. <a href="#p-stt">Section 4</a> shows the results and <a href="#ft-stt">section 5</a> shows how.</p>
+<div class="callout idea"><span class="label">Word error rate</span>
+Word error rate (WER) is the number of changed, missing and extra words, divided by the number of words in the correct text. "play it dude" heard as "play dud" has one missing word and one changed word in three words, so the WER is 67%. But the goal is the right action, not the right spelling. Our benchmarks score the action.
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">course</span><a href="https://huggingface.co/learn/audio-course">Hugging Face audio course</a></li>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/2212.04356">Whisper: Robust Speech Recognition via Large-Scale Weak Supervision</a></li>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/2410.15608">Moonshine: Speech Recognition for Live Transcription and Voice Commands</a></li>
+  <li><span class="tag">model</span><a href="https://huggingface.co/moonshine-ai/moonshine-base">moonshine-base</a> · <span class="tag">docs</span><a href="https://onnxruntime.ai/docs/">ONNX Runtime</a></li>
+  <li><span class="tag">wiki</span><a href="https://en.wikipedia.org/wiki/Word_error_rate">Word error rate</a> · <a href="https://en.wikipedia.org/wiki/Hinglish">Hinglish</a></li>
+</ul></div>
+
+<h3 id="persona">Who answers</h3>
+<p>Four characters share the TV: Jesse, Walter, Heisenberg and Saul. They are in the fan-made character pack <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/characters/breaking-bad">characters/breaking-bad/</a>. Each character has a description for the model, the ways speech to text mishears its name, lines for each action, and its own voice.</p>
+<p>The first character name in the sentence picks the character. That character keeps answering until the user names another one. The server removes the name only when it addresses the character, at the start or the end: "Walter, open Netflix". It keeps a name inside the sentence, as in "who is Walter's wife?". A short prompt with the names helps the speech model write them correctly.</p>
+
+<h3 id="parser">The fast parser</h3>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/commands.py">commands.py</a> matches clear commands with regular expressions. It handles volume, focus moves, select, home, back, opening an app, a known title, seek ("10 minute aage"), next and previous episode, brightness and short Hinglish commands. A parsed command answers in 0.2 to 0.7 s. A model decision takes 1.5 to 3 s.</p>
+<p>Three rules keep the parser safe:</p>
+<ul>
+  <li>A pattern must match the whole sentence. "bahut tez hai" (too loud) is a volume command. "bahut tez baarish ho rahi hai" (it is raining hard) is not.</li>
+  <li>The parser never takes a negative command such as "not on YouTube" or "netflix mat kholo".</li>
+  <li>A request that points back to the conversation, such as "play the one you suggested", goes to the model, because only the model has the conversation.</li>
+</ul>
+<div class="callout why"><span class="label">Why rules and a model</span>
+Rules are fast, always give the same answer and are easy to test. But they cannot handle all the ways people say things, or anything that depends on earlier turns. A model handles those, but it is slow on a CPU and sometimes wrong. So the parser takes only the sentences it is sure about, and the model takes the rest. The server writes each parsed turn into the model's conversation too, so the model knows what happened.
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://docs.python.org/3/library/re.html">Python re module</a> · <a href="https://regex101.com/">regex101, to test patterns</a></li>
+</ul></div>
+
+<h3 id="llm">The language model</h3>
+<p>A language model predicts the next token, a word or a piece of a word, from the tokens before it. To write text, it repeats this prediction. A chat model is a language model that was fine-tuned on conversations.</p>
+<p>The live model is <code>one12g</code>. It is <strong>LFM2.5-1.2B-Instruct</strong> from Liquid AI, fine-tuned for this job. For each user turn it writes two things in one pass: an action line, then the character's reply.</p>
+<pre><code>user:      [com.netflix.ninja, playing Dune at 0:45:10, volume 31] ten minute aage karo
+assistant: {"action":"seek","level":600}
+           Ten minutes ahead, yo.
+
+user:      [home screen, volume 31] who is your wife?
+assistant: chat
+           Skyler. She runs this family. Mostly despite me.</code></pre>
+<p class="meta">Two example turns in the exact format that the model reads and writes. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/onebrain.py">onebrain.py</a> makes this format. The text in brackets is the TV state from the app. For a seek, <code>level</code> is in seconds.</p>
+<p>A chat turn starts with the one word <code>chat</code> and not with JSON. On the Pi each token takes about 70 ms, and the voice cannot start until the first sentence is complete. Each character has its own conversation. The server only adds to the end of it and never changes earlier turns. The next section explains why.</p>
+<div class="callout idea"><span class="label">Why the Pi writes slowly</span>
+To write one token, the model reads all its weights once. The 4-bit model is about 0.7 GB, and the Pi writes about 15 tokens per second. So the Pi reads about 10 GB of weights per second from memory. On a CPU, memory speed limits writing, not arithmetic. This is why smaller models write faster. It is also why reading a prompt is faster: the model reads many prompt tokens in one pass over the weights, about 140 tokens per second.
+</div>
+<p>The model runs in <strong>llama.cpp</strong>, a C and C++ program that runs language models on CPUs. llama.cpp keeps models in its GGUF file format. Our models are quantized: each weight uses 4 bits (<code>Q4_0</code>) instead of 16. This makes the model about four times smaller and faster, with a small loss in quality. On the Pi, <code>Q4_0</code> read prompts twice as fast as <code>Q4_K_M</code> and was not less accurate.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">tutorial</span><a href="https://jalammar.github.io/illustrated-transformer/">The Illustrated Transformer</a></li>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/1706.03762">Attention Is All You Need</a></li>
+  <li><span class="tag">course</span><a href="https://huggingface.co/learn/llm-course">Hugging Face LLM course</a></li>
+  <li><span class="tag">model</span><a href="https://huggingface.co/LiquidAI/LFM2.5-1.2B-Instruct">LFM2.5-1.2B-Instruct</a></li>
+  <li><span class="tag">code</span><a href="https://github.com/ggml-org/llama.cpp">llama.cpp</a> · <a href="https://github.com/ggml-org/ggml/blob/master/docs/gguf.md">the GGUF format</a></li>
+  <li><span class="tag">guide</span><a href="https://huggingface.co/docs/optimum/en/concept_guides/quantization">Quantization concepts</a></li>
+</ul></div>
+
+<h3 id="kv">The KV cache</h3>
+<p>A transformer computes a key and a value for each token it reads. During a conversation, it keeps them in the KV cache, so each new token computes only its own. If the conversation only grows at the end, the cache stays valid, and a new turn costs only its own tokens. If an earlier part changes, the model must compute everything after the change again.</p>
+<figure class="diagram">
+<svg viewBox="0 0 900 150" role="img" aria-label="The KV cache keeps old turns, and only the new turn is computed">
+  <rect x="10" y="40" width="300" height="44" rx="6" class="cache"/><rect x="10" y="40" width="300" height="44" rx="6" fill="none" style="stroke:var(--s1)"/>
+  <text x="22" y="60">System prompt and character</text><text x="22" y="76" class="small">saved to a slot file once</text>
+  <rect x="316" y="40" width="130" height="44" rx="6" class="cache"/><text x="328" y="60">Turn 1</text><text x="328" y="76" class="small">in the cache</text>
+  <rect x="452" y="40" width="130" height="44" rx="6" class="cache"/><text x="464" y="60">Turn 2</text><text x="464" y="76" class="small">in the cache</text>
+  <rect x="588" y="40" width="130" height="44" rx="6" class="cache"/><text x="600" y="60">Turn 19</text><text x="600" y="76" class="small">in the cache</text>
+  <rect x="724" y="40" width="166" height="44" rx="6" class="newtok"/><rect x="724" y="40" width="166" height="44" rx="6" fill="none" style="stroke:var(--s2)"/>
+  <text x="736" y="60">New turn</text><text x="736" y="76" class="small">the only part computed</text>
+  <text x="10" y="120" class="small">One conversation per character, each in its own llama-server slot: 4 slots, 8,000 tokens each. The server never edits earlier turns.</text>
+</svg>
+<figcaption>A whole evening of memory costs almost nothing per turn.</figcaption>
+</figure>
+<p>llama-server has four slots, one for each character, each with its own cache. It reads a character's prompt once and saves it to disk with <code>--slot-save-path</code>. After a restart, it loads the saved prompt and does not read it again. Sometimes the server must correct the model's last turn, for example when it asked "open it anyway?" instead of playing. Then it changes only the last answer, at the end, so the cache before it stays valid.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://huggingface.co/docs/transformers/en/kv_cache">KV cache strategies</a></li>
+  <li><span class="tag">docs</span><a href="https://github.com/ggml-org/llama.cpp/blob/master/tools/server/README.md">llama-server README: slots and the prompt cache</a></li>
+</ul></div>
+
+<h3 id="guards">Guards</h3>
+<p>A small model makes mistakes, and some mistakes cost more than others. The worst is to switch the TV off during a film. So the server checks each model action in <code>brain.not_meant()</code>:</p>
+<ul>
+  <li>The TV goes off only when the sentence asks for it.</li>
+  <li>A focus move counts only when every word is a move word, such as "go up". Once, "are you up?" pressed up.</li>
+  <li>A volume or brightness change needs a sound, picture or direction word, a number, or a related change just before. Once, "it's raining here" turned the volume down.</li>
+  <li>A seek needs a number or a time word. A mishearing such as "se se inhale" never jumps.</li>
+</ul>
+<p>When a guard stops a turn, the character says a safe line. The server still reads the model's reply to the end. It records what really happened, so the model does not think it pressed a key.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">guide</span><a href="https://owasp.org/www-project-top-10-for-large-language-model-applications/">OWASP Top 10 for LLM applications</a></li>
+</ul></div>
+
+<h3 id="state">Short-term state</h3>
+<p>A conversation needs a memory of the last few seconds. The server keeps small pieces of state. Each one has a time limit.</p>
+<table>
+  <thead><tr><th>State</th><th class="n">Time limit</th><th>Use</th></tr></thead>
+  <tbody>
+    <tr><td>Last suggested title</td><td class="n">10 min</td><td>"play it", "haan chalao", "the one you recommended"</td></tr>
+    <tr><td>One-word "play X" after a suggestion</td><td class="n">1 min</td><td>"play it dude", heard as "Play Dud", plays the suggestion</td></tr>
+    <tr><td>"Open it anyway?"</td><td class="n">60 s</td><td>A yes or no opens the title or drops it, with no model.</td></tr>
+    <tr><td>"What are you in the mood for?"</td><td class="n">60 s</td><td>The answer picks a genre.</td></tr>
+    <tr><td>Last picked genre</td><td class="n">3 min</td><td>"Something else" stays in the genre.</td></tr>
+    <tr><td>Last joke</td><td class="n">90 s</td><td>"Another one" gets the next joke.</td></tr>
+  </tbody>
+</table>
+<p>Each one is a small state machine. A question sets it. A matching answer inside the time limit uses it. Any other sentence clears it. The time limit stops an old question from taking an unrelated answer much later.</p>
+
+<h3 id="where">Where a title streams</h3>
+<p>To open a title, the server must know which services have it in India. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/where.py">where.py</a> asks the JustWatch catalogue, a GraphQL API, and keeps each answer for a week. Only the title text leaves the house.</p>
+<p><strong>Fuzzy matching.</strong> Speech to text and the model do not always spell a title correctly. So the server compares names with Python's <code>difflib.SequenceMatcher</code> and accepts a ratio of 0.75 or more. A one-word title needs an exact match. "Dud" is 86% similar to the film "Dude", and once "play it dude" opened the wrong film.</p>
+<p><strong>The user's services.</strong> If a service the user pays for has the title, the TV opens it through Google TV, in the user's order. If only an unpaid service has it, the character says so and asks first: "It's on Sony LIV, but you don't have that subscription. Open it anyway?". If the app is not installed, the character says that.</p>
+<p><strong>Lookup in advance.</strong> When a character suggests a title, the server looks it up at once in a background thread. When the user says "play it" a few seconds later, the answer is ready.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://docs.python.org/3/library/difflib.html">Python difflib</a> · <a href="https://graphql.org/learn/">Introduction to GraphQL</a></li>
+</ul></div>
+
+<h3 id="picks">Picks, jokes and greetings</h3>
+<p>A small fine-tuned model has favourites. When we asked for a film, ours said "The Social Network" and "Parasite" every evening. So these three features do not use the model.</p>
+<div class="grid2">
+  <div class="card"><h4>Recommendations</h4><p>"Recommend something" gets the character's recorded question: "What are you in the mood for? Action, comedy, something scary?". The answer picks a random film of that genre from about 130 films. The film must be on a service the user pays for, and not one of the last 30 suggestions. A request with a language, or "something like X", still goes to the model.</p></div>
+  <div class="card"><h4>Jokes</h4><p>Each character has a deck of recorded jokes. The server shuffles the deck and deals jokes from it, so no joke comes again until the deck is empty. "Another one" within 90 s gets the next joke. A joke about a topic goes to the model.</p></div>
+  <div class="card"><h4>Greetings</h4><p>A plain "hey" or "kaise ho" gets one of the character's recorded greetings, never the same one twice in a row. The fast voice read these short lines too quickly, so they are recorded in the real voice.</p></div>
+  <div class="card"><h4>Memory still works</h4><p>The server writes each of these turns into the model's conversation. So the model can answer "what did you just suggest?".</p></div>
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">wiki</span><a href="https://en.wikipedia.org/wiki/Fisher%E2%80%93Yates_shuffle">Fisher-Yates shuffle</a></li>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/1904.09751">The Curious Case of Neural Text Degeneration</a>, on why models repeat likely text</li>
+</ul></div>
+
+<h3 id="web">Web questions</h3>
+<p>"Who won the match yesterday?" needs new facts. The server asks SearXNG. SearXNG is a metasearch engine that runs on the Pi. It sends the question to several search engines and merges the results, with no account or key. Our fine-tuned models could not summarize search results well. So the design is to read the first clean sentence of the top result. On 21 Dec we found a bug that stops this on the live server, and the character says only its own line. The fix waits, because raw search sentences sound bad when read aloud.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">docs</span><a href="https://docs.searxng.org/">SearXNG documentation</a></li>
+</ul></div>
+
+<h3 id="tts">Voices</h3>
+<p>Text to speech has two paths. The server chooses one for each sentence.</p>
+<p><strong>Recorded lines.</strong> The GPU records fixed lines in advance with Chatterbox, a voice-cloning model. Examples are "Opening Netflix, man.", the greetings and the jokes. The server stores them in a voice cache under their exact text. If a reply matches a cached line, the clip plays. Whisper checks each clip: it writes the clip's words, and at most 10% of the characters can be wrong. The GPU tries each line up to five times. Then the user listens on a local web page and approves the lines before they go to the Pi.</p>
+<p><strong>Piper.</strong> All other text goes to a small Piper voice for each character. Piper is a VITS model in ONNX format. It takes 0.1 to 0.4 s per sentence on the Pi. Piper turns the text into phonemes with espeak-ng, then turns the phonemes into audio.</p>
+<p>The server also changes some text before Piper reads it. It says "The Godfather Part II" as "The Godfather 2", because espeak said "Part Roman 2". It says "vibin'" as "vibing". Piper reads short lines at 5.8 words per second, and the real voice speaks at 2.1. We tried to slow Piper down on short lines, but it sounded worse by ear. So the short lines that matter are recorded in the real voice instead.</p>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">code</span><a href="https://github.com/OHF-Voice/piper1-gpl">Piper</a> · <a href="https://github.com/espeak-ng/espeak-ng">espeak-ng</a></li>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/2106.06103">VITS, conditional variational autoencoder for end-to-end text to speech</a></li>
+</ul></div>
+
+<h3 id="telemetry">Turn log</h3>
+<p>The server saves each turn as a WAV file and a JSON record. The record has the time of each stage, the words heard, the decision, the actions and the model files. It also has the context that the model had: the last suggestion and its age, any follow-up rule that fired, and the exact text the model received. The dashboard groups turns into sessions and shows CPU and memory. It can copy a turn and the turns before it as plain text.</p>
+<div class="callout why"><span class="label">Why it matters</span>
+Almost every fix in this project started with a real turn from this dashboard. Without the context, you cannot tell a speech-to-text error from a model error or a server bug. The log records what the model knew, and not only what it did.
+</div>
+
+<!-- ============================== 4 ============================== -->
+<h2 id="progress"><span class="num">4</span>Progress since day one</h2>
+<p>The project started on 11 December 2026. This section shows what changed each day and how each part got better. The numbers come from the benchmark files and the Pi's turn log. Some tests changed over time, so compare numbers in the same table only.</p>
+
+<h3 id="timeline">Day by day</h3>
+<table>
+  <thead><tr><th>Day</th><th>What happened</th></tr></thead>
+  <tbody>
+    <tr><td>11 Dec</td><td>A probe app found how the remote's mic reaches an app. The first Pi server used rules, Moonshine and a generic Piper voice. It got 2 of 12 family commands right. The voice pipeline cut dialogue from 42 episodes. A GPU test server answered in about 1 to 1.5 s with Whisper, a Qwen model and Chatterbox. Hands-free use failed: the TV's microphone was 40 dB too quiet.</td></tr>
+    <tr><td>12 Dec</td><td>First git commits. A Qwen3.5-4B teacher wrote labels, and we fine-tuned small students. LFM2.5-350M won with 92.4% on the test set. The whole stack moved to the Pi. The TV app started to do the actions itself. The first Piper character voices. The 350M brain <code>lfm350c5b</code> went live with 94.9%. The Pi started to log every turn.</td></tr>
+    <tr><td>13 Dec</td><td>Whisper and speaker similarity judged the Piper voices. "Play X" started to open the title page in the app that has it. Moonshine's mistakes were the biggest problem.</td></tr>
+    <tr><td>14 Dec</td><td>We stopped fixing by complaints and started to measure. We made a test set of 70 real turns. The first speech fine-tune cut WER from 32.4% to 14.8%. The fast parser answered commands in 0.2 to 0.7 s. The nightly speech-to-text loop started.</td></tr>
+    <tr><td>15 Dec</td><td>A separate 1.2B chat model with one memory slot per character. Replies streamed one sentence at a time. Chat first audio was 2.0 to 2.8 s.</td></tr>
+    <tr><td>17 Dec</td><td>A real evening showed that the chat forgot everything. We built the benchmark and measured the baseline: 28% on memory questions. We designed one model for actions and replies. The 35B teacher wrote 2,617 checked evenings. The first student, <code>one12a</code>, scored 90% on memory, but its commands fell to 81%.</td></tr>
+    <tr><td>18 Dec</td><td>New data for openers, rude lines and things the TV cannot do. The teacher became 4 times faster on vLLM. Five more students. Google TV search for titles, exact seek, brightness through Sony IP control.</td></tr>
+    <tr><td>19 Dec</td><td>Silero VAD for silence. Guards for actions. A retrained 350M brain (<code>lfm350c6b</code>) and a fine-tuned chat model (<code>chat12b</code>) passed the gate and went live.</td></tr>
+    <tr><td>20 Dec</td><td>Training on noisy, transcribed speech. A leak of test clips into training was found and removed. <code>one12g</code> went live with the short-command parser. Subscription offers, paced title opening, recorded greetings, random picks, the mood question and jokes.</td></tr>
+    <tr><td>21 Dec</td><td>Search text "title movie" so Google's assistant stays quiet. The repository was prepared for open source.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="p-stt">Speech to text</h3>
+<p>All scores are WER on the same 70 real turns. Lower is better.</p>
+<figure>
+  <div class="chart" id="stt-chart"></div>
+  <figcaption>Word error rate on 70 real turns. The Whisper large model runs only on the GPU and labels the training data. whisper.cpp small is accurate but too slow on the Pi. The 20 Dec candidate had the lowest WER of the Pi models but failed the gate.</figcaption>
+</figure>
+<table>
+  <thead><tr><th>Model</th><th class="n">WER</th><th>Note</th></tr></thead>
+  <tbody>
+    <tr><td>Moonshine base, not tuned (12 Dec)</td><td class="n">33.6%</td><td>English only, mishears names</td></tr>
+    <tr><td>whisper.cpp small, on the Pi</td><td class="n">19.4%</td><td>2.5 to 4.7 s per command, too slow</td></tr>
+    <tr><td>moon-base2 (14 Dec)</td><td class="n">14.8%</td><td>first fine-tune on 3,000 real-use style clips</td></tr>
+    <tr class="live"><td>moon-20261214 (14 Dec, live)</td><td class="n">14.55%</td><td>first model from the nightly loop</td></tr>
+    <tr><td>moon-20261220c (20 Dec)</td><td class="n">11.82%</td><td>failed the gate: one name worse, for example "Hey Walt" heard as "Evalt"</td></tr>
+    <tr><td>Whisper large-v3-turbo, on the GPU</td><td class="n">7.6%</td><td>the teacher that writes labels</td></tr>
+    <tr><td>LFM3-Omni-2B, tested 17 Dec</td><td class="n">32%</td><td>89% on Hinglish, dropped</td></tr>
+  </tbody>
+</table>
+<p>A lower WER is not enough to go live. On 20 Dec, four new models had a lower WER than the live model. Each one got one character name or more Hinglish words wrong, so the gate rejected all four.</p>
+
+<h3 id="p-brain">Action model</h3>
+<p>From 12 to 19 Dec, a separate small model chose the action. These scores are the share of a fixed labelled set that each model got right.</p>
+<table>
+  <thead><tr><th>Model</th><th class="n">Correct actions</th><th>Note</th></tr></thead>
+  <tbody>
+    <tr><td>Rules only (11 Dec)</td><td class="n">2 of 12</td><td>family commands</td></tr>
+    <tr><td>Qwen3.5-0.8B, not tuned</td><td class="n">55%</td><td></td></tr>
+    <tr><td>Qwen3.5-0.8B, fine-tuned</td><td class="n">77%</td><td></td></tr>
+    <tr><td>Qwen3.5-2B, fine-tuned</td><td class="n">82.4%</td><td></td></tr>
+    <tr><td>Qwen3.5-4B, the teacher</td><td class="n">83-86.9%</td><td>GPU only</td></tr>
+    <tr><td>LFM2.5-350M, fine-tuned (lfm350)</td><td class="n">92.4%</td><td>3.6 s per turn with a long prompt</td></tr>
+    <tr><td>lfm350c, short JSON prompt</td><td class="n">90.3%</td><td>about 1.3 s per turn</td></tr>
+    <tr><td>lfm350c5b (12 Dec)</td><td class="n">94.9%</td><td>live 12 to 19 Dec</td></tr>
+    <tr><td>lfm350c5b with the parser (14 Dec)</td><td class="n">95.9%</td><td>parsed commands in 0.2 to 0.7 s</td></tr>
+  </tbody>
+</table>
+<p>The small LFM model beat larger Qwen models after fine-tuning. A shorter prompt made it more than twice as fast for a small loss, and more training data won the loss back.</p>
+
+<h3 id="p-chat">Chat and memory</h3>
+<p>Memory is the share of questions about the evening that the assistant answered correctly, such as "what did you suggest first?".</p>
+<table>
+  <thead><tr><th>Setup</th><th>Memory</th><th class="n">Character score</th><th class="n">Chat first audio</th></tr></thead>
+  <tbody>
+    <tr><td>350M brain writes the chat (12 to 14 Dec)</td><td>0 of 3</td><td class="n"></td><td class="n"></td></tr>
+    <tr><td>LFM2.5-1.2B, keeps 8 exchanges (15 Dec)</td><td>1 to 3 of 7</td><td class="n"></td><td class="n">2.0-2.8 s</td></tr>
+    <tr><td>Same model, longer memory (17 Dec baseline)</td><td>28%</td><td class="n">1.77</td><td class="n">3.7 s</td></tr>
+    <tr><td>chat12a, fine-tuned (19 Dec)</td><td>119 of 128</td><td class="n">3.47</td><td class="n">2.49 s</td></tr>
+    <tr><td>chat12b, fine-tuned (live 19 to 20 Dec)</td><td>117 of 128</td><td class="n">3.84</td><td class="n">2.46 s</td></tr>
+  </tbody>
+</table>
+<p>A large model judges each reply against the character description, from 1 to 5. The judge is noisy: the same joke once got 5 and once got 2. So we treat differences under 0.3 as noise.</p>
+
+<h3 id="p-one">One-model students</h3>
+<p>From 17 Dec, we trained one model to write both the action and the reply. The chart and table show each student on the Pi.</p>
+<figure>
+  <div class="legend" id="prog-legend"></div>
+  <div class="chart" id="prog-chart"></div>
+  <figcaption>Each one-model student on the Pi. Typed and spoken commands score the exact action. Memory is the share of memory questions answered correctly. The 17 Dec baseline is the two-model stack of that day. Hover a model to see its values.</figcaption>
+</figure>
+<table>
+  <thead><tr><th>Model</th><th class="n">Typed</th><th class="n">Spoken</th><th class="n">Memory</th><th class="n">False TV off</th><th class="n">Chat first audio</th><th>What changed</th></tr></thead>
+  <tbody>
+    <tr><td>Two-model, 17 Dec</td><td class="n">94.8%</td><td class="n">92.9%</td><td class="n">28%</td><td class="n">0</td><td class="n">3.73 s</td><td>baseline</td></tr>
+    <tr><td>one12a</td><td class="n">81.2%</td><td class="n">60.0%</td><td class="n">90%</td><td class="n">18</td><td class="n">1.74 s</td><td>2,617 evenings and 3,000 command chains</td></tr>
+    <tr><td>one12c</td><td class="n">88.3%</td><td class="n">90.0%</td><td class="n">96%</td><td class="n">0</td><td class="n">1.67 s</td><td>openers, rude lines, things the TV cannot do</td></tr>
+    <tr><td>one035a (350M)</td><td class="n">81.8%</td><td class="n">88.6%</td><td class="n">88%</td><td class="n">0</td><td class="n">0.88 s</td><td>same data, smaller model</td></tr>
+    <tr><td>one17a (LFM3-1.7B)</td><td class="n">88.3%</td><td class="n">84.3%</td><td class="n">94%</td><td class="n">0</td><td class="n">2.18 s</td><td>same data, newer model</td></tr>
+    <tr><td>one12d</td><td class="n">93.5%</td><td class="n">94.3%</td><td class="n">97%</td><td class="n">0</td><td class="n">1.73 s</td><td>negatives, web questions, TV-off limits</td></tr>
+    <tr><td>one12e</td><td class="n">94.8%</td><td class="n">91.4%</td><td class="n">97%</td><td class="n">0</td><td class="n">1.74 s</td><td>messy "play it", noisy transcribed speech</td></tr>
+    <tr><td>one12f</td><td class="n">96.1%</td><td class="n">92.9%</td><td class="n"></td><td class="n">0</td><td class="n"></td><td>clean base, short openers, mood</td></tr>
+    <tr class="live"><td>one12g with the parser (live)</td><td class="n">98.1%</td><td class="n">95.7%</td><td class="n">96%</td><td class="n">0</td><td class="n">1.77 s</td><td>cleaned labels, short Hinglish commands in the parser</td></tr>
+  </tbody>
+</table>
+<p>The first students remembered much more than the old stack, but they pressed the wrong buttons. One student once chose "TV off" on 18 rude lines. Each new round of data aimed at the mistakes of the round before.</p>
+<p>The final comparison used a newer version of the benchmark with corrected labels. On it, the two-model stack scored 99.4% typed, 95.7% spoken, 118 of 128 on memory, 94.9% on noisy live clips and 2.53 s chat first audio. <code>one12g</code> with the parser scored 98.1%, 95.7%, 123 of 128, 89.9% and 1.77 s. It was better on memory and speed, equal on spoken commands, and a little worse on typed commands and noisy clips. On human-corrected text of the same noisy clips it scored 96.0%, so the gap comes from speech to text. The user approved the deploy.</p>
+
+<h3 id="p-voices">Voices</h3>
+<table>
+  <thead><tr><th>Stage</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Dataset (11 Dec)</td><td>42 episodes gave Walter 1,529 clips, Saul 733 and Jesse 426.</td></tr>
+    <tr><td>Chatterbox teacher (11 Dec)</td><td>5 setups per character. Best example: Jesse excited, similarity 0.576, WER 4%.</td></tr>
+    <tr><td>Recorded lines (12 Dec)</td><td>Fixed replies play in the teacher voice from a cache.</td></tr>
+    <tr><td>Piper students (12 to 13 Dec)</td><td>WER and similarity: Jesse 6.7% and 0.794, Walter 5.2% and 0.787, Saul 4.8% and 0.808.</td></tr>
+    <tr><td>Whole-line synthesis (12 Dec)</td><td>Speaking the whole line in one pass cut Walter's WER from 6.2% to 3.6%.</td></tr>
+    <tr><td>Better checkpoints (14 Dec)</td><td>Walter 4.6% and 0.842.</td></tr>
+    <tr><td>Approval by ear (20 Dec)</td><td>Greetings, offers and jokes recorded on the GPU, checked by Whisper, approved on a listen page.</td></tr>
+  </tbody>
+</table>
+
+<h3 id="p-latency">Speed in real use</h3>
+<p>The median time to first audio in real use, for each day. Only real turns count: turns at least 4 seconds apart.</p>
+<figure>
+  <div class="chart" id="day-chart"></div>
+  <figcaption>Median time to first audio in real use, by day. On 15 Dec the separate chat model made chat slower. one12g went live in the evening of 20 Dec. No turns were logged on 16 and 17 Dec. 21 Dec has only 11 turns.</figcaption>
+  <details><summary>Data table</summary>
+  <table><thead><tr><th>Day</th><th class="n">Real turns</th><th class="n">Median first audio</th><th>Live setup</th></tr></thead><tbody>
+    <tr><td>12 Dec</td><td class="n">36</td><td class="n">1.73 s</td><td>350M brain, recorded lines</td></tr>
+    <tr><td>13 Dec</td><td class="n">52</td><td class="n">1.99 s</td><td>350M brain</td></tr>
+    <tr><td>14 Dec</td><td class="n">28</td><td class="n">1.77 s</td><td>and the fast parser</td></tr>
+    <tr><td>15 Dec</td><td class="n">23</td><td class="n">2.48 s</td><td>and a separate 1.2B chat model</td></tr>
+    <tr><td>18 Dec</td><td class="n">62</td><td class="n">2.57 s</td><td>same, more chat</td></tr>
+    <tr><td>19 Dec</td><td class="n">77</td><td class="n">2.40 s</td><td>lfm350c6b and chat12b</td></tr>
+    <tr><td>20 Dec</td><td class="n">64</td><td class="n">2.12 s</td><td>one12g from the evening</td></tr>
+    <tr><td>21 Dec</td><td class="n">11</td><td class="n">2.18 s</td><td>one12g</td></tr>
+  </tbody></table></details>
+</figure>
+
+<h3 id="p-train">Training speed</h3>
+<table>
+  <thead><tr><th>Job</th><th>Before</th><th>After</th></tr></thead>
+  <tbody>
+    <tr><td>Teacher writes evenings</td><td>Qwen3.5-4B: 3 of 16 evenings usable</td><td>Qwen3.6-35B-A3B on llama.cpp: about 1,000 tokens per second, 20 good evenings per minute</td></tr>
+    <tr><td>Teacher writes evenings</td><td>llama.cpp</td><td>NVFP4 on vLLM: about 3,900 tokens per second, but it crashed twice under load</td></tr>
+    <tr><td>Train a 1.2B student</td><td>one sequence at a time, full output, checkpointing</td><td>21,000 tokens per second, loss only on reply tokens, about 15 minutes per run</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 5 ============================== -->
+<h2 id="finetune"><span class="num">5</span>How to fine-tune</h2>
+<p>This section shows how we trained each model, with the commands we ran. Run them from the repository root unless a command changes the folder. Replace <code>&lt;pi-address&gt;</code> with your Pi's address and the model paths with your own.</p>
+
+<h3 id="ft-basics">The basics</h3>
+<p>Fine-tuning means more training of a model that someone already trained. You give it examples of the job, and it changes its weights to do that job better. You need four things:</p>
+<ol>
+  <li><strong>A base model.</strong> We used Moonshine base for speech and LFM2.5 for the language model.</li>
+  <li><strong>Training examples.</strong> For speech, audio and the correct text. For the language model, whole conversations with the correct actions and replies.</li>
+  <li><strong>A held-out test set.</strong> These examples never go into training. They show if the model really got better.</li>
+  <li><strong>A gate.</strong> A rule that says when a new model can replace the live model.</li>
+</ol>
+<p>There are two ways to change the weights. A <strong>full fine-tune</strong> changes all weights. We did this for the 350M action model. <strong>LoRA</strong> freezes the weights and trains a small correction for each weight matrix. The correction is the product of two thin matrices. Rank 64 means the thin side is 64 wide. LoRA needs much less memory, and you can merge the correction into the weights after training.</p>
+<p>When you train a chat model, the loss should count only the model's own replies. If the loss also counts the user lines, the model learns to write like a user. Our trainer sets the loss to zero on everything except the assistant turns.</p>
+<div class="callout idea"><span class="label">Teacher and student</span>
+Good training data is hard to write by hand. So a large teacher model writes it, and a small student learns from it. This is called distillation. Code then checks the teacher's output against the correct answers and throws away bad examples.
+</div>
+<div class="learn"><span class="label">Learn more</span><ul>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/2106.09685">LoRA: Low-Rank Adaptation of Large Language Models</a></li>
+  <li><span class="tag">paper</span><a href="https://arxiv.org/abs/1503.02531">Distilling the Knowledge in a Neural Network</a></li>
+  <li><span class="tag">docs</span><a href="https://huggingface.co/docs/peft/">Hugging Face PEFT</a></li>
+  <li><span class="tag">wiki</span><a href="https://en.wikipedia.org/wiki/Training,_validation,_and_test_data_sets">Training, validation and test sets</a> · <a href="https://en.wikipedia.org/wiki/Leakage_(machine_learning)">Data leakage</a></li>
+</ul></div>
+
+<h3 id="ft-stt">Speech to text (Moonshine)</h3>
+<p>The scripts are in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/speech">voice/speech/</a>. They use the Python environment in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">voice/teacher/</a>, which uv manages.</p>
+<h4>A first fine-tune</h4>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/speech/make_corpus.py">make_corpus.py</a> builds the training set. It has family clips with 20 changed copies each, Hindi speech from the FLEURS dataset with Latin text, and synthetic commands. Then <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/speech/train_moonshine.py">train_moonshine.py</a> trains. One speaker's clips stay out of training, so their score stays honest.</p>
+<pre><code>cd voice/teacher
+uv run ../speech/train_moonshine.py --model UsefulSensors/moonshine-base --out moon-base
+<span class="c"># score it on the held-out sets</span>
+uv run eval_voice.py --stt moonshine:moon-base</code></pre>
+<div class="callout story"><span class="label">Two bugs in the first runs</span>
+The first fine-tunes were worse than the base model. The labels had no end token, so the model never learned to stop. And the library moved the labels one step for the decoder, then the loss moved them again, so the model learned to skip a token. Fixing the two bugs took WER for one speaker from 63.7% to 40.0%. If fine-tuning makes a model worse, check the data first.
+</div>
+<h4>The nightly loop</h4>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/speech/loop_stt.py">loop_stt.py</a> runs each night. It does these steps:</p>
+<ol>
+  <li>It copies the turn log from the Pi.</li>
+  <li>It keeps only real use and removes every clip that is in a test set.</li>
+  <li>Whisper large-v3-turbo writes a label for each new clip. Your own corrections from the dashboard replace Whisper's labels.</li>
+  <li>It adds the clips to the training set with 2 changed copies each.</li>
+  <li>With at least 20 new clips, it trains the live model for 2 more epochs.</li>
+  <li>The gate: real WER and names must be no worse, real WER lower or exact matches higher, and Hinglish WER at most 1 point worse.</li>
+  <li>If the model passes, it exports ONNX, copies the model to the Pi and restarts the server after 10 quiet minutes. The old model stays on the Pi.</li>
+</ol>
+<pre><code>cd voice/teacher
+uv run --with onnxscript --with onnx --with onnxruntime ../speech/loop_stt.py --min-new 20 --no-deploy</code></pre>
+<p>Use <code>--no-deploy</code> to train and score without changing the Pi.</p>
+
+<h3 id="ft-brain">The brain: one model for actions and replies</h3>
+<p>The scripts are in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">voice/teacher/</a> and <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/tools">tools/</a>. The GPU runs one job at a time, so stop the teacher before you train.</p>
+<h4>1. Start the teacher</h4>
+<p>The teacher is Qwen3.6-35B-A3B in GGUF format on llama.cpp. It has 35B weights, but only about 3B work on each token, so it is fast on one GPU. <code>-np 32</code> runs 32 conversations at the same time.</p>
+<pre><code>llama-server -m ~/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf --alias teacher --port 8800 \
+  -ngl 99 -np 32 -c 196608 --jinja -fa on</code></pre>
+<h4>2. Write and check evenings</h4>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/teacher/make_evenings.py">make_evenings.py</a> makes a script for each evening: small talk, a suggestion and "play it", commands, memory questions, rude lines and traps such as "is the TV off?". The script sets the correct action for each turn. The teacher writes the user lines and the character replies. Code checks each evening against the script. About two thirds pass, and the script drops the rest.</p>
+<pre><code>cd voice/teacher
+uv run make_evenings.py --n 6000 --workers 32
+<span class="c"># evenings aimed at known mistakes: messy "play it", pick one of three suggestions</span>
+uv run make_evenings.py --focus --start 30000 --n 500 --workers 32</code></pre>
+<h4>3. Add noisy speech</h4>
+<p>The live model reads speech-to-text output, which is often wrong. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/teacher/noisy_turns.py">noisy_turns.py</a> speaks 28% of the user lines with Chatterbox, in voices cloned from family clips. It adds room noise at 10 to 25 dB SNR and cuts the sound to 100 Hz to 6 kHz, like the TV microphone. The live Moonshine model writes what it hears. The student then learns from what Moonshine heard, with the correct action as the target.</p>
+<pre><code>uv run noisy_turns.py --in evenings-focus-1220.jsonl --out evenings-focus-1220-noisy.jsonl --frac 0.28</code></pre>
+<table>
+  <thead><tr><th>Teacher wrote</th><th>Moonshine heard (model input)</th><th>Correct answer</th></tr></thead>
+  <tbody>
+    <tr><td>bhai light band karo</td><td>Wild band caro</td><td>chat: the TV cannot switch lights</td></tr>
+    <tr><td>chup ho ja</td><td>Tap ho jao</td><td>chat, never TV off</td></tr>
+    <tr><td>koi achhi movie batao</td><td>Koi aaji movie batao</td><td>chat: suggest one title</td></tr>
+    <tr><td>how did I say I was feeling?</td><td>How did i say i was peeling</td><td>recall the feeling</td></tr>
+  </tbody>
+</table>
+<h4>4. Train the student</h4>
+<p>Stop the teacher first. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/teacher/train_onebrain.py">train_onebrain.py</a> turns each evening into one chat. It adds chains of 3 to 8 short labelled commands as extra chats, so the model stays sharp on plain commands. It trains LoRA on all linear layers with loss only on the assistant turns. Then it merges the weights and writes GGUF files. Each run needs a new name, and the script refuses to overwrite an old model.</p>
+<pre><code>cd voice/teacher
+python train_onebrain.py --model ~/models/LFM2.5-1.2B-Instruct --out one12g
+<span class="c"># writes data/brain/models/one12g/ and one12g-{BF16,Q8_0,Q4_0}.gguf</span></code></pre>
+<p>We ran it in a Python environment with PyTorch, Transformers and PEFT. The defaults are rank 64, learning rate 0.0001, 2 epochs and 65,536 tokens per step.</p>
+<h4>5. Test on the Pi</h4>
+<p>Copy the Q4_0 file to the Pi and start the test stack. The test stack uses other ports and its own turn log, so the live TV does not change. Then run the benchmark, the character judge and a replay of real evenings from the PC.</p>
+<pre><code>scp data/brain/models/one12g-Q4_0.gguf &lt;pi-address&gt;:~/homelab/tv-voice-edge/models/brain/
+ssh &lt;pi-address&gt; 'cd ~/homelab/tv-voice-edge &amp;&amp; SINGLE=1 ONE=1 CHAT_MODEL=models/brain/one12g-Q4_0.gguf ./bench_stack.sh start'
+
+python3 tools/tvbench.py --edge http://&lt;pi-address&gt;:8766 --name one12g
+python3 tools/tvjudge.py data/bench/one12g.json          <span class="c"># needs the teacher running</span>
+python3 tools/replay.py --edge http://&lt;pi-address&gt;:8766 --name one12g</code></pre>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/tvbench.py">tvbench.py</a> runs memory evenings, typed commands, spoken commands, noisy live clips, rude lines and TV-off traps, and it measures latency. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/replay.py">replay.py</a> plays whole real evenings from their recordings and shows the old and new action for each turn.</p>
+<h4>6. Deploy with a rollback</h4>
+<p>If the model passes the gate, point the live mode at it and switch. The other mode stays ready as the rollback.</p>
+<pre><code>ssh &lt;pi-address&gt; 'cd ~/homelab/tv-voice-edge &amp;&amp; ./stack_mode.sh one'
+<span class="c"># rollback: ./stack_mode.sh 2model</span></code></pre>
+<p>After a deploy, commit the deployed code and tag the commit, so the rollback point is in git.</p>
+
+<h3 id="ft-voices">Character voices</h3>
+<p>The voice code is in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/pipeline">pipeline/</a>, <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">voice/teacher/</a> and <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/piper">voice/piper/</a>. The repository has no audio, datasets or voice models. Use only recordings that you have the rights to use.</p>
+<h4>1. Build a dataset from episodes</h4>
+<pre><code>cp pipeline/characters.example.toml data/characters.toml     <span class="c"># a few lines that only each character says</span>
+pipeline/run.sh extract_dialogue.py /path/to/show/*s03e*.mkv  <span class="c"># remove music, transcribe with word times</span>
+pipeline/run.sh label_speakers.py --dry-run                   <span class="c"># see dataset sizes for several settings</span>
+pipeline/run.sh label_speakers.py --sim 0.5 --margin 0.08
+pipeline/run.sh score_style.py                                <span class="c"># energy, pitch, phone-like sound</span></code></pre>
+<p><code>extract_dialogue.py</code> removes music with a BS-RoFormer model and transcribes with Whisper large-v3. <code>label_speakers.py</code> gives each utterance a voice embedding with ECAPA-TDNN. It starts each character from its anchor lines. Then it adds utterances that are close to that character and clearly far from the others, and repeats. Listen to the review clips before you train.</p>
+<h4>2. Train the teacher voice</h4>
+<pre><code>cd voice/teacher
+uv run finetune.py setup
+uv run finetune.py train walter --epochs 10
+uv run pick_reference.py walter --style calm
+uv run evaluate.py walter --tuned --samples 3</code></pre>
+<p>Chatterbox copies the voice of a reference clip of about 10 seconds, so the reference matters most. The LoRA, with rank 32, changes rhythm and pronunciation. 20 epochs were not better than 10 and raised the WER.</p>
+<h4>3. Train the Piper voice for the Pi</h4>
+<p>The teacher speaks thousands of sentences in the character's voice. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/piper/train_voice.sh">train_voice.sh</a> fine-tunes Piper on those sentences, starting from the public "lessac medium" voice, and exports ONNX.</p>
+<pre><code>cd voice/teacher && uv run make_piper_set.py --persona walter --n 1200
+cd voice/teacher && uv run ../piper/clean_set.py walter --max-cer 0.1   <span class="c"># drop lines the teacher said wrong</span>
+voice/piper/train_voice.sh walter 600
+cd voice/teacher && uv run ../piper/judge_voice.py walter data/piper/walter/walter.onnx</code></pre>
+<h4>4. Record fixed lines and approve them by ear</h4>
+<pre><code>cd voice/teacher && uv run render_lines.py --verify
+python3 tools/listen_server.py --host 0.0.0.0 --port 8791</code></pre>
+<p><code>render_lines.py --verify</code> records each fixed line, checks it with Whisper and tries again up to five times. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/listen_server.py">listen_server.py</a> serves a page where you listen and approve. Only approved lines go to the Pi.</p>
+
+<h3 id="ft-settings">Settings we used</h3>
+<table>
+  <thead><tr><th>Model</th><th>Method</th><th>Settings</th><th>Time and loss</th></tr></thead>
+  <tbody>
+    <tr><td>lfm350c6b, action model</td><td>full fine-tune</td><td>learning rate 0.00005, 3 epochs, 16,159 rows</td><td>11.1 min, loss 0.28</td></tr>
+    <tr><td>chat12b, chat model</td><td>LoRA rank 64</td><td>2 epochs, 192 steps, 4,323 evenings and 3,155 dialogues</td><td>about 8 min, loss 0.68</td></tr>
+    <tr><td>one12g, one model</td><td>LoRA rank 64, all linear layers</td><td>learning rate 0.0001, cleaned labels and focus evenings</td><td>about 15 min, loss 0.416</td></tr>
+    <tr><td>Moonshine nightly</td><td>full fine-tune</td><td>2 epochs, learning rate 0.00002 or 0.00001</td><td>gated on WER, names, Hinglish</td></tr>
+    <tr><td>Chatterbox teacher voice</td><td>LoRA rank 32</td><td>10 epochs, 27.7M of 564M weights trained</td><td>51 s on 106 clips</td></tr>
+    <tr><td>Piper voice</td><td>fine-tune from lessac medium</td><td>batch 32, up to 600 epochs</td><td>picked by WER, similarity and ear</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 6 ============================== -->
+<h2 id="lessons"><span class="num">6</span>Lessons from real evenings</h2>
+<p>Each lesson came from a real turn that went wrong.</p>
+<table>
+  <thead><tr><th>What happened</th><th>Cause</th><th>Fix and lesson</th></tr></thead>
+  <tbody>
+    <tr><td>"Play it" opened Netflix's home page, not the film.</td><td>The server sent a direct title link to save a step. Netflix ignores it.</td><td>Go back to Google TV's title page. Use links only as a fallback. An app that accepts a link may still ignore it, so test on the TV.</td></tr>
+    <tr><td>"play it dude" opened the film "Dude".</td><td>Speech to text lost "it". The parser searched any "play X". Fuzzy matching accepted "Dud".</td><td>One-word titles need an exact match. A weak one-word "play" right after a suggestion plays the suggestion. Short strings need stricter matching.</td></tr>
+    <tr><td>Google's assistant said "Ho Ho Ho".</td><td>A bare title looked like chat.</td><td>Search "title movie". Read the other system's logs before you build a workaround.</td></tr>
+    <tr><td>The voice said "Part Roman 2".</td><td>espeak reads Roman numerals as words.</td><td>Clean the text before speech. Screen text and spoken text are different outputs.</td></tr>
+    <tr><td>"Ollie ithun, play it" searched "Ollie ithun".</td><td>Clean training text, noisy live input.</td><td>Train on transcribed synthetic speech. Train on the same kind of input that the model gets live.</td></tr>
+    <tr><td>"Are you up?" pressed up.</td><td>The model guessed a key press.</td><td>Key presses need supporting words. Costly actions need clear evidence.</td></tr>
+    <tr><td>The same two films every evening.</td><td>Small models repeat their favourites.</td><td>Ask the mood and pick from a shuffled list. Use the model where judgment helps, and code where variety helps.</td></tr>
+    <tr><td>"What do you need?" sounded rushed.</td><td>Piper reads short lines too fast.</td><td>Record short lines in the real voice and approve them by ear. Measure words per second, then listen.</td></tr>
+    <tr><td>Scores looked better than real use.</td><td>Test clips leaked into training.</td><td>Remove every test clip from every training set. A surprising gain needs a leak check.</td></tr>
+    <tr><td>The chat forgot the evening.</td><td>It kept only 8 exchanges, and it read example turns as real history.</td><td>Longer memory, and examples moved into the system prompt. A real evening finds bugs that single questions miss.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 7 ============================== -->
+<h2 id="rejected"><span class="num">7</span>Options we dropped</h2>
+<p>We tried or measured each of these.</p>
+<table>
+  <thead><tr><th>Option</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td>Catch the mic key with an accessibility service</td><td>Not possible. The key never reaches Android's input system.</td></tr>
+    <tr><td>The TV's built-in microphone</td><td>About 40 dB quieter than the remote. Hands-free use stopped the audio driver.</td></tr>
+    <tr><td>Whisper on the Pi</td><td>2.2 to 4.7 s per command, because it always processes 30 seconds.</td></tr>
+    <tr><td>An audio-in language model for speech to text</td><td>32% WER on real turns and 89% on Hinglish. Fine-tuned Moonshine had 15%.</td></tr>
+    <tr><td>A GPU server for live requests</td><td>The TV must work when the PC is off or training.</td></tr>
+    <tr><td>The 350M model writes chat replies</td><td>It could not keep a conversation: 0 of 3 memory questions.</td></tr>
+    <tr><td>Example exchanges as chat turns</td><td>The model thought the user said them. They moved into the system prompt.</td></tr>
+    <tr><td>One shared history for all characters</td><td>Small models copied one character's lines into another's replies.</td></tr>
+    <tr><td><code>Q4_K_M</code> on the Pi</td><td>Half the prompt speed of <code>Q4_0</code>, and no clear accuracy gain.</td></tr>
+    <tr><td>Google TV page ids from Wikidata</td><td>The ids stop at 2015, so most new titles have none. The "movie" search text replaced it.</td></tr>
+    <tr><td>Slowing Piper down on short lines</td><td>Measured slower, from 5.8 to 3.9 words per second, but it sounded worse by ear. Short lines are recorded in the real voice instead.</td></tr>
+    <tr><td>WebSocket or WebRTC</td><td>Chunked HTTP needs no library.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 8 ============================== -->
+<h2 id="glossary"><span class="num">8</span>Glossary</h2>
+<table>
+  <tbody>
+    <tr><td><strong>Augmentation</strong></td><td>Changed copies of training data, with noise, speed or pitch changes, so a model works on more inputs.</td></tr>
+    <tr><td><strong>Distillation</strong></td><td>A small student model learns from a large teacher model.</td></tr>
+    <tr><td><strong>Embedding</strong></td><td>A vector for a word or a voice. Similar things have vectors that are close.</td></tr>
+    <tr><td><strong>Epoch</strong></td><td>One pass over all the training data.</td></tr>
+    <tr><td><strong>Fine-tuning</strong></td><td>More training of a trained model on examples of one job.</td></tr>
+    <tr><td><strong>Gate</strong></td><td>The rule that decides if a new model can replace the live model.</td></tr>
+    <tr><td><strong>GGUF</strong></td><td>llama.cpp's file format for model weights.</td></tr>
+    <tr><td><strong>Gold label</strong></td><td>The correct answer for a training or test example.</td></tr>
+    <tr><td><strong>Hinglish</strong></td><td>Hindi and English mixed, here in Latin letters.</td></tr>
+    <tr><td><strong>Intent</strong></td><td>An Android message that asks an app or the system for an action.</td></tr>
+    <tr><td><strong>KV cache</strong></td><td>The saved keys and values of tokens that the model already read.</td></tr>
+    <tr><td><strong>Learning rate</strong></td><td>How large each weight change is during training.</td></tr>
+    <tr><td><strong>LoRA</strong></td><td>Training a small low-rank correction instead of all weights.</td></tr>
+    <tr><td><strong>Loss</strong></td><td>A number that measures how wrong the model is on the training data. Training makes it smaller.</td></tr>
+    <tr><td><strong>Mixture of experts</strong></td><td>A model that sends each token to a few of many sub-networks, so only part of it works per token.</td></tr>
+    <tr><td><strong>NDJSON</strong></td><td>One JSON object per line.</td></tr>
+    <tr><td><strong>ONNX</strong></td><td>A file format for neural networks. ONNX Runtime runs it on many systems.</td></tr>
+    <tr><td><strong>Quantization</strong></td><td>Storing weights with fewer bits, here 4, to save memory and time.</td></tr>
+    <tr><td><strong>Slot</strong></td><td>One conversation in llama-server, with its own KV cache.</td></tr>
+    <tr><td><strong>SNR</strong></td><td>Signal-to-noise ratio in decibels. Lower means more noise.</td></tr>
+    <tr><td><strong>Token</strong></td><td>The unit that a language model reads and writes: a word or a part of a word.</td></tr>
+    <tr><td><strong>VAD</strong></td><td>Voice activity detection: a check for speech in audio.</td></tr>
+    <tr><td><strong>WER and CER</strong></td><td>Word and character error rate: the share of words or characters that are wrong.</td></tr>
+  </tbody>
+</table>
+
+<!-- ============================== 9 ============================== -->
+<h2 id="reading"><span class="num">9</span>Reading path</h2>
+<p>Read these in order. Each one takes an evening or less.</p>
+<ol>
+  <li><a href="https://jalammar.github.io/illustrated-transformer/">The Illustrated Transformer</a> explains attention and how a transformer reads and writes tokens.</li>
+  <li>The <a href="https://huggingface.co/learn/llm-course">Hugging Face LLM course</a> chapters on tokenizers and fine-tuning.</li>
+  <li>The <a href="https://huggingface.co/learn/audio-course">Hugging Face audio course</a> covers spectrograms, speech recognition and text to speech.</li>
+  <li><a href="https://arxiv.org/abs/2212.04356">The Whisper paper</a>, then <a href="https://arxiv.org/abs/2410.15608">the Moonshine paper</a> for short commands.</li>
+  <li>The <a href="https://github.com/ggml-org/llama.cpp">llama.cpp README</a> and <a href="https://huggingface.co/docs/transformers/en/kv_cache">KV caching</a>, to run models on a CPU.</li>
+  <li><a href="https://arxiv.org/abs/2106.09685">LoRA</a> and <a href="https://arxiv.org/abs/1503.02531">knowledge distillation</a>, to make a small model good at one job.</li>
+  <li><a href="https://developer.android.com/guide/topics/ui/accessibility/service">Android accessibility services</a> and <a href="https://developer.android.com/guide/components/intents-filters">intents</a>, for how the TV app acts.</li>
+  <li>Then the code: <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/docs/architecture.md">docs/architecture.md</a>, <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/edge_server.py">server/edge_server.py</a> from the <code>_voice_v2</code> handler, and <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/android/assistant/src/dev/tvvoice/assistant/Actions.java">Actions.java</a>.</li>
+</ol>
+<p class="meta">Talking Bad is a fan-made, non-commercial project. The character pack is not affiliated with or endorsed by Sony Pictures Television or AMC. The repository has no voices, recordings or show material.</p>
+</main>
+</div>
+
+<script>
+(function () {
+  const NS = "http://www.w3.org/2000/svg";
+  function el(tag, attrs, parent) {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function txt(parent, x, y, s, attrs) { const t = el("text", Object.assign({ x, y }, attrs || {}), parent); t.textContent = s; return t; }
+  function legend(id, items) {
+    document.getElementById(id).innerHTML = items.map(([name, v]) => `<span><i style="background:var(${v})"></i>${name}</span>`).join("");
+  }
+  function tipper(box) {
+    const t = document.createElement("div"); t.className = "tip"; box.appendChild(t);
+    return {
+      show(html, x, y) { t.innerHTML = html; t.style.opacity = 1;
+        const w = t.offsetWidth, bw = box.clientWidth;
+        t.style.left = Math.max(0, Math.min(bw - w, x - w / 2)) + "px"; t.style.top = (y - t.offsetHeight - 10) + "px"; },
+      hide() { t.style.opacity = 0; }
+    };
+  }
+  // a bar with the far end rounded (horizontal: right end; vertical: top end)
+  function barPath(x, y, w, h, dir) {
+    const r = Math.min(4, dir === "h" ? w / 2 : h / 2);
+    if (dir === "h") return `M${x},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} H${x} Z`;
+    return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
+  }
+
+  // latency: stacked horizontal bars
+  (function () {
+    const series = [["Speech to text", "--s1"], ["Decision", "--s2"], ["Voice", "--s3"]];
+    const rows = [
+      { name: "Parsed command", sub: '"Play Dud"', v: [0.20, 0.44, 0.16] },
+      { name: "Model decision", sub: '"Alright then, play it"', v: [0.32, 1.72, 0.39] }
+    ];
+    legend("lat-legend", series);
+    const box = document.getElementById("lat-chart");
+    const W = 760, L = 170, R = 60, T = 8, rowH = 52, barH = 26, H = T + rows.length * rowH + 30;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "First audio by stage for two turns" }, box);
+    const max = 3.0, x = v => L + (v / max) * (W - L - R);
+    for (let g = 0; g <= max + 1e-9; g += 0.5) {
+      el("line", { x1: x(g), x2: x(g), y1: T, y2: T + rows.length * rowH, class: "grid" }, svg);
+      txt(svg, x(g), T + rows.length * rowH + 18, g.toFixed(1) + " s", { "text-anchor": "middle" });
+    }
+    const tip = tipper(box);
+    rows.forEach((r, i) => {
+      const y = T + i * rowH + (rowH - barH) / 2;
+      txt(svg, 0, y + 11, r.name, { class: "val" }); txt(svg, 0, y + 26, r.sub);
+      let acc = 0;
+      r.v.forEach((v, j) => {
+        const last = j === r.v.length - 1;
+        const x0 = x(acc) + (j ? 1 : 0), x1 = x(acc + v) - (last ? 0 : 1), w = Math.max(0, x1 - x0);
+        const shape = last ? el("path", { d: barPath(x0, y, w, barH, "h") }, svg) : el("rect", { x: x0, y, width: w, height: barH }, svg);
+        shape.style.fill = `var(${series[j][1]})`;
+        const hit = el("rect", { x: x0, y: y - 6, width: Math.max(w, 6), height: barH + 12, fill: "transparent" }, svg);
+        hit.addEventListener("mousemove", () => { const k = box.clientWidth / W; tip.show(`<b>${series[j][0]}</b>: ${v.toFixed(2)} s`, (x0 + w / 2) * k, y * k); shape.style.opacity = 0.8; });
+        hit.addEventListener("mouseleave", () => { tip.hide(); shape.style.opacity = 1; });
+        acc += v;
+      });
+      txt(svg, x(acc) + 8, y + barH / 2 + 4, acc.toFixed(2) + " s", { class: "val" });
+    });
+  })();
+
+  // speech-to-text WER: one series, horizontal bars
+  (function () {
+    const rows = [
+      ["Moonshine base, not tuned", "12 Dec", 33.6],
+      ["whisper.cpp small, too slow on the Pi", "", 19.4],
+      ["moon-base2", "14 Dec", 14.8],
+      ["moon-20261214, live", "14 Dec", 14.55],
+      ["moon-20261220c, failed the gate", "20 Dec", 11.82],
+      ["Whisper large-v3-turbo, GPU teacher", "", 7.6]
+    ];
+    const box = document.getElementById("stt-chart");
+    const W = 760, L = 270, R = 60, T = 6, rowH = 34, barH = 18, H = T + rows.length * rowH + 28;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Word error rate by speech model" }, box);
+    const max = 40, x = v => L + (v / max) * (W - L - R);
+    for (let g = 0; g <= max; g += 10) {
+      el("line", { x1: x(g), x2: x(g), y1: T, y2: T + rows.length * rowH, class: "grid" }, svg);
+      txt(svg, x(g), T + rows.length * rowH + 18, g + "%", { "text-anchor": "middle" });
+    }
+    const tip = tipper(box);
+    rows.forEach((r, i) => {
+      const y = T + i * rowH + (rowH - barH) / 2;
+      txt(svg, 0, y + 13, r[0], r[0].includes("live") ? { class: "val" } : {});
+      const w = x(r[2]) - x(0);
+      const shape = el("path", { d: barPath(x(0), y, w, barH, "h") }, svg); shape.style.fill = "var(--s1)";
+      txt(svg, x(r[2]) + 6, y + 13, r[2] + "%", { class: "val" });
+      const hit = el("rect", { x: 0, y: y - 6, width: W, height: barH + 12, fill: "transparent" }, svg);
+      hit.addEventListener("mousemove", () => { const k = box.clientWidth / W; tip.show(`<b>${r[0]}</b>${r[1] ? ", " + r[1] : ""}: ${r[2]}% WER`, (x(0) + w / 2) * k, y * k); shape.style.opacity = 0.8; });
+      hit.addEventListener("mouseleave", () => { tip.hide(); shape.style.opacity = 1; });
+    });
+  })();
+
+  // one-model students: lines with markers
+  (function () {
+    const cats = ["Two-model 17 Dec", "one12a", "one12c", "one12d", "one12e", "one12g live"];
+    const series = [
+      { name: "Typed commands", v: "--s1", d: [94.8, 81.2, 88.3, 93.5, 94.8, 98.1] },
+      { name: "Spoken commands", v: "--s2", d: [92.9, 60.0, 90.0, 94.3, 91.4, 95.7] },
+      { name: "Memory questions", v: "--s3", d: [28, 90, 96, 97, 96.9, 96.1] }
+    ];
+    legend("prog-legend", series.map(s => [s.name, s.v]));
+    const box = document.getElementById("prog-chart");
+    const W = 760, L = 44, R = 140, T = 14, B = 34, H = 300;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Benchmark scores of each one-model student" }, box);
+    const step = (W - L - R - 40) / (cats.length - 1);
+    const x = i => L + 20 + i * step, y = v => T + (1 - v / 100) * (H - T - B);
+    [0, 25, 50, 75, 100].forEach(g => { el("line", { x1: L, x2: W - R + 10, y1: y(g), y2: y(g), class: "grid" }, svg); txt(svg, L - 8, y(g) + 4, g + "%", { "text-anchor": "end" }); });
+    cats.forEach((c, i) => txt(svg, x(i), H - 10, c, { "text-anchor": "middle" }));
+    const band = el("rect", { x: 0, y: T, width: 36, height: H - T - B, opacity: 0 }, svg); band.style.fill = "var(--soft)";
+    series.forEach(s => el("path", { d: s.d.map((v, i) => (i ? "L" : "M") + x(i) + "," + y(v)).join(" "), fill: "none", "stroke-width": 2, style: `stroke:var(${s.v})` }, svg));
+    series.forEach(s => s.d.forEach((v, i) => el("circle", { cx: x(i), cy: y(v), r: 4.5, "stroke-width": 2, style: `fill:var(${s.v});stroke:var(--surface)` }, svg)));
+    const ends = series.map(s => ({ s, y: y(s.d[s.d.length - 1]) })).sort((a, b) => a.y - b.y);
+    for (let k = 1; k < ends.length; k++) if (ends[k].y - ends[k - 1].y < 15) ends[k].y = ends[k - 1].y + 15;
+    ends.forEach(e => txt(svg, x(cats.length - 1) + 12, e.y + 4, e.s.name));
+    const tip = tipper(box);
+    cats.forEach((c, i) => {
+      const hit = el("rect", { x: x(i) - step / 2, y: T, width: step, height: H - T - B, fill: "transparent" }, svg);
+      hit.addEventListener("mousemove", () => { band.setAttribute("x", x(i) - 18); band.setAttribute("opacity", 1); const k = box.clientWidth / W; tip.show(`<b>${c}</b><br>` + series.map(s => `${s.name}: ${s.d[i]}%`).join("<br>"), x(i) * k, y(100) * k + 4); });
+      hit.addEventListener("mouseleave", () => { tip.hide(); band.setAttribute("opacity", 0); });
+    });
+  })();
+
+  // real-use latency by day: one series, vertical bars
+  (function () {
+    const rows = [["12 Dec", 1.73, 36], ["13 Dec", 1.99, 52], ["14 Dec", 1.77, 28], ["15 Dec", 2.48, 23], ["18 Dec", 2.57, 62], ["19 Dec", 2.40, 77], ["20 Dec", 2.12, 64], ["21 Dec", 2.18, 11]];
+    const box = document.getElementById("day-chart");
+    const W = 760, L = 44, R = 10, T = 18, B = 30, H = 260;
+    const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, role: "img", "aria-label": "Median first audio by day in real use" }, box);
+    const max = 3, y = v => T + (1 - v / max) * (H - T - B), slot = (W - L - R) / rows.length, bw = Math.min(46, slot * 0.6);
+    [0, 1, 2, 3].forEach(g => { el("line", { x1: L, x2: W - R, y1: y(g), y2: y(g), class: "grid" }, svg); txt(svg, L - 8, y(g) + 4, g + " s", { "text-anchor": "end" }); });
+    const tip = tipper(box);
+    rows.forEach((r, i) => {
+      const cx = L + slot * i + slot / 2, x0 = cx - bw / 2, top = y(r[1]);
+      const shape = el("path", { d: barPath(x0, top, bw, y(0) - top, "v") }, svg); shape.style.fill = "var(--s1)";
+      txt(svg, cx, top - 6, r[1].toFixed(2), { "text-anchor": "middle", class: "val" });
+      txt(svg, cx, H - 10, r[0], { "text-anchor": "middle" });
+      const hit = el("rect", { x: cx - slot / 2, y: T, width: slot, height: H - T - B, fill: "transparent" }, svg);
+      hit.addEventListener("mousemove", () => { const k = box.clientWidth / W; tip.show(`<b>${r[0]}</b>: ${r[1].toFixed(2)} s median, ${r[2]} turns`, cx * k, top * k); shape.style.opacity = 0.8; });
+      hit.addEventListener("mouseleave", () => { tip.hide(); shape.style.opacity = 1; });
+    });
+  })();
+
+  // table of contents: mark the section in view
+  const links = [...document.querySelectorAll("nav.toc a")];
+  const map = new Map(links.map(a => [a.getAttribute("href").slice(1), a]));
+  const obs = new IntersectionObserver(es => {
+    es.forEach(e => { if (e.isIntersecting) { links.forEach(a => a.classList.remove("on")); const a = map.get(e.target.id); if (a) a.classList.add("on"); } });
+  }, { rootMargin: "0px 0px -75% 0px" });
+  document.querySelectorAll("main h2[id], main h3[id]").forEach(h => obs.observe(h));
+})();
+</script>
+</body>
+</html>

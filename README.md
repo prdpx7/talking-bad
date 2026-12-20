@@ -46,7 +46,7 @@ command and about 2-3 s for a model reply. Details, decisions and numbers: `docs
 | `voice/piper/` | Small CPU character voices (Piper) trained from the teacher |
 | `pipeline/` | Builds per-speaker voice datasets from video |
 | `tools/` | TV setup over adb, benchmarks, session replay, the listen page for approving audio |
-| `docs/` | Architecture, specs, voice pipeline, remote audio findings, roadmap |
+| `docs/` | Architecture, specs, voice pipeline, remote audio findings, roadmap. `docs/explainer.html` explains the whole system, the progress since day one and how to fine-tune each model |
 | `data/`, `models/` | Your data, recordings and models. Never tracked by git |
 
 ## Setup
