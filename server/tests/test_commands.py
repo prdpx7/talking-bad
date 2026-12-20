@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from commands import answer, parse  # noqa: E402
+from commands import answer, greeting, parse  # noqa: E402
 
 APPS = {"Netflix": ["netflix"], "YouTube": ["youtube"]}
 TO_MODEL = ["play the one you suggested", "play what you recommended", "play the second one", "teesri wali chala do",
@@ -38,6 +38,13 @@ ANSWER = {"yes": "yes", "Yeah, go ahead.": "yes", "haan kar do": "yes", "ok": "y
           "yes but play something else": "", "no play inception": "", "play inception": "", "what": "",
           "suggest something else": ""}
 
+# bare greetings get a recorded line (20 Dec); anything more goes to the model
+GREETING = {"Hey what's going on": "how", "hello": "hello", "hi there": "hello", "Hey!": "hello",
+            "how are you": "how", "hey how are you doing": "how", "kaise ho": "how", "what's up bro": "how",
+            "good evening": "hello", "yo": "hello", "hey suggest a movie": "", "hello play netflix": "",
+            "what's going on in this movie": "", "how are you so bad at this": "", "I want to talk to the other one now": "",
+            "what's up with the volume": "", "hey": "hello"}
+
 
 def main() -> int:
     failed = [(t, parse(t, APPS), "None") for t in TO_MODEL if parse(t, APPS) is not None]
@@ -52,9 +59,12 @@ def main() -> int:
     for t, want in ANSWER.items():
         if answer(t) != want:
             failed.append((t, answer(t), want))
+    for t, want in GREETING.items():
+        if greeting(t) != want:
+            failed.append((t, greeting(t), want))
     for t, got, want in failed:
         print(f"FAIL {t!r}: got {got}, want {want}")
-    total = len(TO_MODEL) + len(SEARCH) + len(ACTION) + len(ANSWER)
+    total = len(TO_MODEL) + len(SEARCH) + len(ACTION) + len(ANSWER) + len(GREETING)
     print(f"{total - len(failed)}/{total} passed")
     return 1 if failed else 0
 

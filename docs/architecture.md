@@ -173,7 +173,13 @@ A turn:
    that did not happen, or that use Hindi words, are dropped.
 9. Speech: a fixed reply that exists in the pre-rendered cache plays as recorded in the
    character's voice; any other text goes to that character's Piper voice, sentence by
-   sentence, while the model still writes the rest.
+   sentence, while the model still writes the rest. A bare greeting ("hey", "what's going on",
+   "kaise ho": `commands.greeting`) skips the model: the character answers with one of its
+   recorded `hello` or `how_are_you` lines (`personas.toml`), never the same twice in a row,
+   and the model's history records it. Piper rushed and garbled short model replies such as
+   "What do you need?" (5.8 words/s on 20 Dec; the recorded voice runs at about 2.1). The
+   lines are rendered on the GPU (`voice/teacher/render_lines.py --verify`) and approved by
+   ear before they go live.
 
 Every turn is saved (audio + JSON) under `TURN_LOG`. Each record has the timings
 (upload, speech-to-text, brain, text-to-speech, first audio, total), what was heard, the

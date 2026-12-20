@@ -230,3 +230,20 @@ def answer(text: str) -> str:
     """"yes", "no", or "" (not an answer) for a reply to an offer."""
     t = norm(text)
     return "yes" if YES.fullmatch(t) else "no" if NO.fullmatch(t) else ""
+
+
+# A plain greeting, nothing else (20 Dec: "Hey <name>, what's going on" got the model's "Good evening. What do you
+# need?" in the Piper voice, rushed and garbled; each character has greetings in its real recorded voice).
+_TAG = r"(?: (?:bro|man|dude|yaar|bhai|buddy|there|sir))*"
+_HELLO = rf"(?:hi|hello|hey|hey there|yo|oye|namaste|hola|good (?:morning|afternoon|evening)){_TAG}"
+_HOW = (r"(?:what'?s up|whats up|wassup|sup|what'?s going on|whats going on|what is going on|what'?s happening|"
+        r"how are you(?: doing)?|how are u|how'?s it going|how you doing|how have you been|kya haal hai|kya haal|"
+        r"kaise ho|kaisa hai|kya chal raha hai|sab badhiya)" + _TAG)
+HELLO_ONLY = re.compile(rf"{_HELLO}(?: {_HELLO})*")
+HOW_ARE_YOU = re.compile(rf"(?:{_HELLO} )*{_HOW}")
+
+
+def greeting(text: str) -> str:
+    """"hello" for a bare greeting, "how" for "what's up" / "how are you" (with or without a hello), else ""."""
+    t = norm(text)
+    return "how" if HOW_ARE_YOU.fullmatch(t) else "hello" if HELLO_ONLY.fullmatch(t) else ""

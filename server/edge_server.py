@@ -355,6 +355,7 @@ def main():
     mind = brain.Brain(cfg, LLM_URL)
     last_pick: list = []  # [time, title] of the last suggested title
     sub_offer: list = []  # [time, where.offer()] while "open it anyway?" waits for a yes or no
+    last_greet: dict = {}  # persona -> its last recorded greeting, not said twice in a row
     collect: dict = {"id": None, "until": 0.0, "last": None}  # armed test-set prompt
 
     def follow_up(text: str) -> tuple[str, str]:
@@ -639,6 +640,18 @@ def main():
                 sub_offer.clear()
                 if offered:
                     ctx["offer"] = f'{o["title"]} on {o["app"]}: {said}'
+                    if one:
+                        one.note(pid, text or heard, state, offered[0], offered[0]["say"])
+            kind = commands.greeting(text or heard) if not (offered or silence) else ""
+            if kind:  # a bare greeting: one of the character's recorded greetings, in its real voice (the
+                import random  # Piper voice rushed and garbled the model's short "What do you need?", 20 Dec)
+                pool = [ln for ln in persona.get("lines", {}).get("hello" if kind == "hello" else "how_are_you", [])
+                        if voices.cached(pid, ln)]
+                pool = [ln for ln in pool if ln != last_greet.get(pid)] or pool
+                if pool:
+                    last_greet[pid] = random.choice(pool)
+                    offered = ({"action": "chat", "app": "", "query": "", "level": 0, "say": last_greet[pid]}, [])
+                    ctx["greeting"] = kind
                     if one:
                         one.note(pid, text or heard, state, offered[0], offered[0]["say"])
             if offered:
