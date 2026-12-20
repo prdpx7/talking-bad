@@ -74,7 +74,8 @@ def reset(edge: str) -> None:
 
 
 def words(t: str) -> set[str]:
-    return ev.words(t or "")
+    """Query words, simple plurals folded ("cartoons" = "cartoon")."""
+    return {w[:-1] if len(w) > 3 and w.endswith("s") and not w.endswith("ss") else w for w in ev.words(t or "")}
 
 
 def action_ok(gold: dict, d: dict) -> bool:
@@ -83,8 +84,10 @@ def action_ok(gold: dict, d: dict) -> bool:
         return got == "none"
     if gold["action"] == "noact":  # no clear request: anything but a TV action
         return got in ("none", "chat")
-    if got in gold.get("alt", ()):
-        return True
+    for alt in gold.get("alt", ()):  # "action" or "action:app"
+        a, _, app = alt.partition(":")
+        if got == a and (not app or (d.get("app") or "").lower() == app.lower()):
+            return True
     if gold["action"] in NOT_READY:
         return (d.get("action") or "chat") in ("chat", gold["action"])
     if (d.get("action") or "chat") != gold["action"]:
@@ -109,7 +112,8 @@ def gold_rows() -> list[dict]:
         if line.startswith("#") or not line.strip():
             continue
         f = line.rstrip("\n").split("\t")
-        rows.append({"persona": f[0], "text": f[1], "action": f[2], "app": f[3], "level": f[4], "query": f[5]})
+        rows.append({"persona": f[0], "text": f[1], "action": f[2], "app": f[3], "level": f[4], "query": f[5],
+                     "alt": [x for x in (f[8] if len(f) > 8 else "").split(",") if x]})  # 20 Dec: ambiguous rows
     return rows
 
 
@@ -237,8 +241,8 @@ def audio(edge: str) -> list[dict]:
         with wave.open(str(REPO / g["clip"])) as w:
             pcm = w.readframes(w.getnframes())
         reset(edge)
-        r = turn(edge, None, pcm)
-        gold = {k: g.get(k, "") for k in ("action", "app", "query")}
+        r = turn(edge, g["text"], None) if ORACLE else turn(edge, None, pcm)
+        gold = {k: g.get(k, "") for k in ("action", "app", "query")} | {"alt": g.get("alt", [])}
         ok = action_ok(gold, r.get("decision") or {}) if g.get("action") else None
         out.append({"clip": g["clip"], "text": g["text"], "heard": r.get("heard"), "gold": gold,
                     "decision": r.get("decision"), "ok": ok, "first_s": r["first_s"], "reply": r["say"]})
@@ -257,7 +261,7 @@ def live(edge: str) -> list[dict]:
         reset(edge)
         for h in g.get("history", []):  # the turns before it, typed
             turn(edge, h, None, state)
-        r = turn(edge, None, pcm, state)
+        r = turn(edge, g["text"], None, state) if ORACLE else turn(edge, None, pcm, state)
         gold = {k: g.get(k, "") for k in ("action", "app", "query")} | {"alt": g.get("alt", [])}
         ok = action_ok(gold, r.get("decision") or {})
         out.append({"clip": g["clip"], "text": g["text"], "heard": r.get("heard"), "gold": gold,
@@ -333,6 +337,9 @@ def record(a, s: dict, stack: dict) -> None:
         f.write(json.dumps(row) + "\n")
 
 
+ORACLE = False  # --oracle
+
+
 def main():
     if len(sys.argv) == 3 and sys.argv[1] == "--rescore":
         return rescore(Path(sys.argv[2]))
@@ -340,10 +347,14 @@ def main():
     ap.add_argument("--edge", required=True)
     ap.add_argument("--name", required=True)
     ap.add_argument("--suites", default="memory,real,actions,audio,live,rude")
+    ap.add_argument("--oracle", action="store_true", help="audio and live suites: send the human transcript as text "
+                    "instead of the clip (separates speech-to-text errors from brain errors)")
     ap.add_argument("--evenings", type=int, default=20)
     ap.add_argument("--where", default="pi", help="pi or pc-gpu: where the stack ran (for the run record)")
     ap.add_argument("--note", default="", help="what this run tests (for the run record)")
     a = ap.parse_args()
+    global ORACLE
+    ORACLE = a.oracle
     cfg = tomllib.load(open(REPO / "data" / "personas.toml", "rb"))
     res = {}
     for suite in a.suites.split(","):
