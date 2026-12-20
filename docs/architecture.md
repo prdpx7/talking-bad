@@ -154,13 +154,19 @@ A turn:
    not ask for is swapped for one of the config's `picks` (list: `INDIAN_TITLES`, default
    `indian-titles.json`). A question that names someone from the characters' lives (`lore_people` in `personas.toml`) goes to
    chat, not web search. A sentence ends at "!", "?" or a single period, never at an ellipsis.
-   A plain ask for a pick ("recommend something", "something else", "what should I watch") gets a random
-   title from `RECOMMEND` in `edge_server.py` (about 75 well-known films, each with one line about it;
-   config `recommend` adds more) that a service the user pays for carries and that was not suggested in
-   the last 30. The character's own lead-in stays ("Try", "I suggest"); the model's later sentences,
-   which describe its own title, are dropped, and the history records what was said. Asks with a genre,
-   language or "like X", and questions about the last pick, keep the model's pick. The pool is looked up
-   in the background at start, so picking never waits on the network.
+   Recommendations (`commands.pick_ask`, `commands.moods`): a plain "recommend something" gets the
+   character's recorded question about the mood (`ask_mood` lines: "Action, comedy, something scary?").
+   The answer within 60 s ("something funny", "scary", "surprise me") picks a random title of that genre
+   from `RECOMMEND` in `edge_server.py` (about 130 well-known films, each with genres and one line about
+   it; config `recommend` adds more), carried by a service the user pays for and not suggested in the
+   last 30, said after one of the character's `pick` lead-ins. "Something else" within 3 minutes stays in
+   the same genres. An ask with a genre ("suggest a comedy") picks at once; one with a language or "like
+   X" goes to the model. The flow is on for a character only when its `ask_mood` lines exist. When the
+   model does suggest a title for a plain ask, it is swapped for a random one the same way. The pool is
+   looked up in the background at start, so picking never waits on the network.
+   Jokes (`commands.joke`): "tell me a joke", "make me laugh", "joke sunao" get the character's next
+   recorded joke (`jokes` lines) from a shuffled deck, with no repeat until the deck runs out; "another
+   one" within 90 s gets the next. A joke about a topic is left to the model.
 7. Actions: `brain.plan_actions` turns the decision into app actions. A search with no app
    named first asks the title lookup (`where.offer`): a service the user pays for
    (`subscriptions` in `personas.toml`, default `prefer_apps`) or free YouTube has it: then `find_title`
@@ -179,6 +185,11 @@ A turn:
    ("play a movie", or a misheard command), is never searched: Google TV's search belongs to
    Google's assistant, which answers a sentence aloud. The persona asks again instead. `web_search` queries SearXNG and a second
    model call writes the answer.
+   A one-word "play X" the parser would search, within 10 minutes of a suggestion, that is neither a known
+   title nor exactly a catalogue title, is most likely "play it" misheard ("play it dude" heard as "Play
+   Dud", which searched the film "Dude"): within a minute it plays the suggestion, later the model
+   decides. One-word catalogue titles need an exact match (`where.exact`). Spoken text says titles as
+   people do (`spoken_titles`: "The Godfather Part II" is said "The Godfather 2", not "Part Roman 2").
 8. Safety: power off from a model needs an explicit TV-off phrase; replies that claim an action
    that did not happen, or that use Hindi words, are dropped.
 9. Speech: a fixed reply that exists in the pre-rendered cache plays as recorded in the

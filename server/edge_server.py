@@ -92,82 +92,138 @@ ASKED_INDIAN = re.compile(r"\b(?:hindi|bollywood|desi|indian|tamil|telugu|malaya
 # (20 Dec: "The Social Network", "Parasite"), so a plain "recommend something" gets a random title from here that
 # one of the user's services carries and that was not suggested lately; asks with a genre or language keep the
 # model's own pick.
-RECOMMEND = {  # title: one line about it, said after the character's own "Try ..." when the title is swapped in
-    "Fight Club": "An insomniac, a soap salesman, and rules nobody keeps.",
-    "The Matrix": "Red pill or blue pill. Pick carefully.",
-    "The Godfather": "Family, loyalty, and an offer nobody refuses.",
-    "The Godfather Part II": "The rise of a father and the fall of a son.",
-    "Raiders of the Lost Ark": "A whip, a hat, and the Ark of the Covenant.",
-    "Indiana Jones and the Last Crusade": "Indy and his father, chasing the Holy Grail.",
-    "Indiana Jones and the Temple of Doom": "Mine carts, a cursed temple, and a stolen stone.",
-    "Star Wars": "A farm boy, a smuggler, and a princess against an Empire.",
-    "The Empire Strikes Back": "The best of the saga. And that twist.",
-    "Return of the Jedi": "The Empire's last stand, and a son facing his father.",
-    "Pulp Fiction": "Hitmen, a boxer, and a briefcase. Out of order, on purpose.",
-    "The Dark Knight": "The Joker wants to watch Gotham burn.",
-    "Interstellar": "A dying Earth, a wormhole, and time slipping away.",
-    "Gladiator": "A general turned slave turned gladiator, out for revenge.",
-    "The Shawshank Redemption": "Two prisoners, twenty years, and a lot of patience.",
-    "Goodfellas": "As far back as he can remember, he wanted to be a gangster.",
-    "Se7en": "Two detectives, seven deadly sins, and one box.",
-    "The Departed": "A cop in the mob, a mobster in the cops.",
-    "Heat": "A master thief and the detective who matches him.",
-    "Jurassic Park": "Dinosaurs are back. Nobody planned for what comes next.",
-    "Back to the Future": "A DeLorean, 88 miles per hour, and 1955.",
-    "Terminator 2: Judgment Day": "The machine is back, and this time it protects.",
-    "Alien": "In space, no one can hear you scream.",
-    "Aliens": "This time there are a lot more of them.",
-    "Die Hard": "One cop, one building, and a very bad Christmas party.",
-    "Mad Max: Fury Road": "Two hours of chase, and every minute counts.",
-    "The Prestige": "Two magicians, one obsession. Are you watching closely?",
-    "Memento": "A man with no short-term memory hunts a killer, backwards.",
-    "No Country for Old Men": "A bag of money and a killer with a coin.",
-    "The Silence of the Lambs": "An FBI trainee needs help from Hannibal Lecter.",
-    "Casino": "Vegas, the mob, and everything going wrong.",
-    "Scarface": "Say hello to my little friend.",
-    "Taxi Driver": "A lonely cabbie in a city that is falling apart.",
-    "Kill Bill: Vol. 1": "The Bride wakes up and makes a list.",
-    "Inglourious Basterds": "A plan to end the war in one cinema.",
-    "Django Unchained": "A freed slave and a bounty hunter, out to get his wife back.",
-    "The Lord of the Rings: The Fellowship of the Ring": "Nine walkers, one ring, and a long road.",
-    "The Lord of the Rings: The Return of the King": "The last battle for Middle-earth.",
-    "Forrest Gump": "Life is like a box of chocolates.",
-    "Saving Private Ryan": "Eight men sent to bring one man home.",
-    "The Green Mile": "A death row guard and a prisoner with a gift.",
-    "Catch Me If You Can": "A teenage con man and the FBI agent chasing him.",
-    "The Wolf of Wall Street": "Greed, excess, and a broker who never stops.",
-    "Oppenheimer": "The man who built the bomb, and what it cost him.",
-    "Dune": "A desert planet, a spice, and a boy who becomes a prophet.",
-    "Blade Runner 2049": "A replicant hunter finds a secret that could change everything.",
-    "Top Gun: Maverick": "Maverick is back, and the flying is real.",
-    "John Wick": "They killed his dog. Big mistake.",
-    "The Bourne Identity": "A man with no memory and a lot of skills.",
-    "Casino Royale": "Bond's first mission, and the poker game of his life.",
-    "Mission: Impossible - Fallout": "Ethan Hunt, stolen plutonium, and a helicopter chase.",
-    "Avengers: Endgame": "Half the universe is gone. Time to get it back.",
-    "Iron Man": "A billionaire builds a suit in a cave.",
-    "Guardians of the Galaxy": "Five misfits, one orb, and a great mixtape.",
-    "The Truman Show": "His whole life is a TV show, and he has no idea.",
-    "Groundhog Day": "The same day, again and again, until he gets it right.",
-    "The Big Lebowski": "The Dude, a stolen rug, and a lot of bowling.",
-    "Fargo": "A car salesman's plan goes wrong in the snow.",
-    "Zodiac": "The hunt for a killer who taunted San Francisco.",
-    "Prisoners": "Two girls go missing, and a father takes matters into his own hands.",
-    "Gone Girl": "His wife disappears, and everyone thinks he did it.",
-    "Shutter Island": "A marshal, an island asylum, and a missing patient.",
-    "Whiplash": "A drummer and a teacher who pushes too far.",
-    "Inception": "A heist inside a dream, inside a dream.",
-    "The Grand Budapest Hotel": "A concierge, a stolen painting, and a lot of style.",
-    "Knives Out": "A rich man dies, and the whole family is a suspect.",
-    "Ocean's Eleven": "Eleven thieves, three casinos, one night.",
-    "The Usual Suspects": "Five criminals and the legend of Keyser Soze.",
-    "Reservoir Dogs": "A heist gone wrong, and one of them is a cop.",
-    "The Sixth Sense": "A boy who sees dead people.",
-    "Jaws": "You're gonna need a bigger boat.",
-    "E.T. the Extra-Terrestrial": "A boy, an alien, and a bike ride across the moon.",
-    "The Terminator": "A machine from the future, sent to kill one woman.",
-    "Predator": "Commandos in the jungle, and something hunting them.",
-    "Edge of Tomorrow": "Live, die, repeat, until he wins the war.",
+RECOMMEND = {  # title: (one line about it, genres); the line follows the character's lead-in
+    "Fight Club": ("An insomniac, a soap salesman, and rules nobody keeps.", "drama thriller"),
+    "The Matrix": ("Red pill or blue pill. Pick carefully.", "scifi action"),
+    "The Godfather": ("Family, loyalty, and an offer nobody refuses.", "crime drama"),
+    "The Godfather Part II": ("The rise of a father and the fall of a son.", "crime drama"),
+    "Raiders of the Lost Ark": ("A whip, a hat, and the Ark of the Covenant.", "adventure action"),
+    "Indiana Jones and the Last Crusade": ("Indy and his father, chasing the Holy Grail.", "adventure action"),
+    "Indiana Jones and the Temple of Doom": ("Mine carts, a cursed temple, and a stolen stone.", "adventure action"),
+    "Star Wars": ("A farm boy, a smuggler, and a princess against an Empire.", "scifi adventure"),
+    "The Empire Strikes Back": ("The best of the saga. And that twist.", "scifi adventure"),
+    "Return of the Jedi": ("The Empire's last stand, and a son facing his father.", "scifi adventure"),
+    "Pulp Fiction": ("Hitmen, a boxer, and a briefcase. Out of order, on purpose.", "crime comedy"),
+    "The Dark Knight": ("The Joker wants to watch Gotham burn.", "action crime"),
+    "Interstellar": ("A dying Earth, a wormhole, and time slipping away.", "scifi drama"),
+    "Gladiator": ("A general turned slave turned gladiator, out for revenge.", "action drama"),
+    "The Shawshank Redemption": ("Two prisoners, twenty years, and a lot of patience.", "drama"),
+    "Goodfellas": ("As far back as he can remember, he wanted to be a gangster.", "crime"),
+    "Se7en": ("Two detectives, seven deadly sins, and one box.", "thriller crime mystery"),
+    "The Departed": ("A cop in the mob, a mobster in the cops.", "crime thriller"),
+    "Heat": ("A master thief and the detective who matches him.", "crime action"),
+    "Jurassic Park": ("Dinosaurs are back. Nobody planned for what comes next.", "adventure scifi"),
+    "Back to the Future": ("A DeLorean, 88 miles per hour, and 1955.", "scifi comedy adventure"),
+    "Terminator 2: Judgment Day": ("The machine is back, and this time it protects.", "action scifi"),
+    "Alien": ("In space, no one can hear you scream.", "horror scifi"),
+    "Aliens": ("This time there are a lot more of them.", "action scifi horror"),
+    "Die Hard": ("One cop, one building, and a very bad Christmas party.", "action"),
+    "Mad Max: Fury Road": ("Two hours of chase, and every minute counts.", "action"),
+    "The Prestige": ("Two magicians, one obsession. Are you watching closely?", "mystery thriller drama"),
+    "Memento": ("A man with no short-term memory hunts a killer, backwards.", "thriller mystery"),
+    "No Country for Old Men": ("A bag of money and a killer with a coin.", "crime thriller"),
+    "The Silence of the Lambs": ("An FBI trainee needs help from Hannibal Lecter.", "thriller horror crime"),
+    "Casino": ("Vegas, the mob, and everything going wrong.", "crime drama"),
+    "Scarface": ("Say hello to my little friend.", "crime"),
+    "Taxi Driver": ("A lonely cabbie in a city that is falling apart.", "drama crime"),
+    "Kill Bill: Vol. 1": ("The Bride wakes up and makes a list.", "action"),
+    "Inglourious Basterds": ("A plan to end the war in one cinema.", "war action"),
+    "Django Unchained": ("A freed slave and a bounty hunter, out to get his wife back.", "action"),
+    "The Lord of the Rings: The Fellowship of the Ring": ("Nine walkers, one ring, and a long road.", "fantasy adventure"),
+    "The Lord of the Rings: The Return of the King": ("The last battle for Middle-earth.", "fantasy adventure"),
+    "Forrest Gump": ("Life is like a box of chocolates.", "drama romance comedy"),
+    "Saving Private Ryan": ("Eight men sent to bring one man home.", "war drama"),
+    "The Green Mile": ("A death row guard and a prisoner with a gift.", "drama"),
+    "Catch Me If You Can": ("A teenage con man and the FBI agent chasing him.", "crime comedy"),
+    "The Wolf of Wall Street": ("Greed, excess, and a broker who never stops.", "comedy crime"),
+    "Oppenheimer": ("The man who built the bomb, and what it cost him.", "drama"),
+    "Dune": ("A desert planet, a spice, and a boy who becomes a prophet.", "scifi adventure"),
+    "Blade Runner 2049": ("A replicant hunter finds a secret that could change everything.", "scifi"),
+    "Top Gun: Maverick": ("Maverick is back, and the flying is real.", "action"),
+    "John Wick": ("They killed his dog. Big mistake.", "action"),
+    "The Bourne Identity": ("A man with no memory and a lot of skills.", "action thriller"),
+    "Casino Royale": ("Bond's first mission, and the poker game of his life.", "action thriller"),
+    "Mission: Impossible - Fallout": ("Ethan Hunt, stolen plutonium, and a helicopter chase.", "action"),
+    "Avengers: Endgame": ("Half the universe is gone. Time to get it back.", "action scifi"),
+    "Iron Man": ("A billionaire builds a suit in a cave.", "action scifi"),
+    "Guardians of the Galaxy": ("Five misfits, one orb, and a great mixtape.", "action comedy scifi"),
+    "The Truman Show": ("His whole life is a TV show, and he has no idea.", "comedy drama"),
+    "Groundhog Day": ("The same day, again and again, until he gets it right.", "comedy romance"),
+    "The Big Lebowski": ("The Dude, a stolen rug, and a lot of bowling.", "comedy crime"),
+    "Fargo": ("A car salesman's plan goes wrong in the snow.", "crime comedy"),
+    "Zodiac": ("The hunt for a killer who taunted San Francisco.", "mystery thriller crime"),
+    "Prisoners": ("Two girls go missing, and a father takes matters into his own hands.", "thriller mystery"),
+    "Gone Girl": ("His wife disappears, and everyone thinks he did it.", "thriller mystery"),
+    "Shutter Island": ("A marshal, an island asylum, and a missing patient.", "thriller mystery"),
+    "Whiplash": ("A drummer and a teacher who pushes too far.", "drama"),
+    "Inception": ("A heist inside a dream, inside a dream.", "scifi action thriller"),
+    "The Grand Budapest Hotel": ("A concierge, a stolen painting, and a lot of style.", "comedy"),
+    "Knives Out": ("A rich man dies, and the whole family is a suspect.", "mystery comedy"),
+    "Ocean's Eleven": ("Eleven thieves, three casinos, one night.", "crime comedy"),
+    "The Usual Suspects": ("Five criminals and the legend of Keyser Soze.", "crime mystery"),
+    "Reservoir Dogs": ("A heist gone wrong, and one of them is a cop.", "crime"),
+    "The Sixth Sense": ("A boy who sees dead people.", "horror mystery"),
+    "Jaws": ("You're gonna need a bigger boat.", "thriller horror adventure"),
+    "E.T. the Extra-Terrestrial": ("A boy, an alien, and a bike ride across the moon.", "scifi adventure"),
+    "The Terminator": ("A machine from the future, sent to kill one woman.", "action scifi"),
+    "Predator": ("Commandos in the jungle, and something hunting them.", "action scifi"),
+    "Edge of Tomorrow": ("Live, die, repeat, until he wins the war.", "scifi action"),
+    "Superbad": ("Two friends, one party, and a very bad fake ID.", "comedy"),
+    "The Hangover": ("A bachelor party in Vegas. Nobody remembers anything.", "comedy"),
+    "Step Brothers": ("Two grown men forced to share a bunk bed.", "comedy"),
+    "Anchorman: The Legend of Ron Burgundy": ("San Diego's top newsman. Stay classy.", "comedy"),
+    "21 Jump Street": ("Two cops go undercover in high school. Badly.", "comedy action"),
+    "The Nice Guys": ("Two hopeless detectives in 1970s Los Angeles.", "comedy crime mystery"),
+    "Hot Fuzz": ("A super cop sent to the quietest village in England.", "comedy action"),
+    "Shaun of the Dead": ("The zombie apocalypse, from the local pub.", "comedy horror"),
+    "Zombieland": ("Survive the zombies by following the rules.", "comedy horror"),
+    "Tropic Thunder": ("Actors making a war movie end up in a real one.", "comedy action"),
+    "Dumb and Dumber": ("Two idiots drive across the country to return a briefcase.", "comedy"),
+    "Game Night": ("Game night turns into a real kidnapping.", "comedy"),
+    "Deadpool": ("A superhero who never shuts up.", "comedy action"),
+    "Bridesmaids": ("A maid of honor whose life is falling apart.", "comedy"),
+    "Mean Girls": ("On Wednesdays, they wear pink.", "comedy"),
+    "The Conjuring": ("Real paranormal investigators, one very haunted farmhouse.", "horror"),
+    "Get Out": ("Meeting the girlfriend's parents goes very wrong.", "horror thriller"),
+    "A Quiet Place": ("If they hear you, they hunt you.", "horror scifi"),
+    "Hereditary": ("A family's grief turns into something much worse.", "horror"),
+    "It": ("A clown in the sewers, and seven kids who won't run.", "horror"),
+    "The Shining": ("A snowed-in hotel, and here's Johnny.", "horror"),
+    "Insidious": ("Their son is in a coma, and something came back with him.", "horror"),
+    "The Exorcist": ("The scariest film ever made, they say.", "horror"),
+    "La La Land": ("An actress and a jazz pianist, chasing dreams in Los Angeles.", "romance drama"),
+    "Before Sunrise": ("Two strangers, one night in Vienna.", "romance"),
+    "The Notebook": ("A summer love that lasts a lifetime.", "romance drama"),
+    "Pride and Prejudice": ("Pride on one side, prejudice on the other.", "romance drama"),
+    "Crazy Rich Asians": ("Meeting his family. They're crazy rich.", "romance comedy"),
+    "About Time": ("He can travel back in time, and uses it for love.", "romance comedy"),
+    "Notting Hill": ("A bookshop owner and the most famous actress in the world.", "romance comedy"),
+    "Titanic": ("A ship, a love story, and an iceberg.", "romance drama"),
+    "Eternal Sunshine of the Spotless Mind": ("Erasing an ex from your memory. What could go wrong?", "romance scifi drama"),
+    "Toy Story": ("The toys come alive when you leave the room.", "animation comedy"),
+    "Up": ("An old man ties balloons to his house and flies away.", "animation adventure"),
+    "Spider-Man: Into the Spider-Verse": ("Anyone can wear the mask.", "animation action"),
+    "Inside Out": ("The voices in a girl's head, and they're feelings.", "animation comedy"),
+    "Coco": ("A boy, a guitar, and the land of the dead.", "animation fantasy"),
+    "Shrek": ("An ogre, a donkey, and a princess with a secret.", "animation comedy"),
+    "Ratatouille": ("A rat who wants to be a chef in Paris.", "animation comedy"),
+    "WALL-E": ("A lonely robot cleaning up an empty Earth.", "animation scifi romance"),
+    "How to Train Your Dragon": ("A Viking boy befriends the dragon he was meant to kill.", "animation fantasy adventure"),
+    "Kung Fu Panda": ("A clumsy panda becomes the Dragon Warrior.", "animation comedy action"),
+    "Good Will Hunting": ("A janitor who's a genius, and the therapist who gets through.", "drama"),
+    "The Pursuit of Happyness": ("A father and son, homeless, chasing a better life.", "drama"),
+    "Dead Poets Society": ("O Captain, my Captain.", "drama"),
+    "Harry Potter and the Sorcerer's Stone": ("A boy finds out he's a wizard.", "fantasy adventure"),
+    "Pirates of the Caribbean: The Curse of the Black Pearl": ("Captain Jack Sparrow and a cursed pirate crew.", "adventure fantasy comedy"),
+    "1917": ("Two soldiers, one message, one continuous shot.", "war drama"),
+    "Dunkirk": ("Four hundred thousand men stuck on a beach.", "war action"),
+    "Hacksaw Ridge": ("A medic who goes to war without a gun.", "war drama"),
+    "Glass Onion": ("A billionaire's island, a murder game, and a real murder.", "mystery comedy"),
+    "Murder on the Orient Express": ("A train, a murder, and twelve suspects.", "mystery crime"),
+    "Sherlock Holmes": ("The great detective, with fists.", "mystery action"),
+    "Arrival": ("Aliens land, and a linguist has to talk to them.", "scifi drama"),
+    "The Martian": ("Stranded on Mars, he has to science his way home.", "scifi comedy adventure"),
+    "Gravity": ("Two astronauts, adrift in space.", "scifi thriller"),
 }
 ASKS_PICK = re.compile(r"\b(?:recommend|suggest|something|anything|else|another|other|watch|kuch|koi)\b", re.I)
 PICK_KIND = re.compile(  # a kind of title asked for: the model's pick fits it, a random one would not
@@ -176,6 +232,16 @@ PICK_KIND = re.compile(  # a kind of title asked for: the model's pick fits it, 
     r"sci ?fi|war|crime|drama|mystery|western|musical|(?:something|movies?|films?|shows?|one) like|similar|starring|directed|light|short|new|latest|recent)\b",
     re.I)
 PICK_BACK = re.compile(r"\b(?:suggested|recommended|said|told|did you|was it|what was|which one was|again|repeat)\b", re.I)
+# Asks the server answers from RECOMMEND only when no language or "like X" is in them (the model knows those).
+PICK_LANG = re.compile(r"\b(?:hindi|bollywood|indian|tamil|telugu|malayalam|kannada|marathi|bengali|punjabi|korean|"
+                       r"japanese|spanish|anime|series|shows?|sitcom|web series|documentar\w*|similar|starring|"
+                       r"directed|latest|recent|(?:something|movies?|films?|shows?|one) like)\b", re.I)
+ASK_MOOD = ["What are you in the mood for? Action, comedy, a thriller?"]  # persona lines `ask_mood` replace these
+PICK_LEAD = ['Try "{query}".']  # persona lines `pick`: the lead-in before a recommended title
+PLAY_IT_S = 60     # a weak one-word "play X" this soon after a suggestion plays the suggestion
+JOKE_MORE_S = 90   # "another one" within this of a joke gets the next joke
+MOOD_WAIT_S = 60   # the answer to "what are you in the mood for?" must come within this
+PICK_MORE_S = 180  # "something else" within this of a pick stays in the same genres
 SUGGESTED = re.compile(r"[\"“]([A-Z0-9][^\"”]{1,60})[\"”]")  # "Try", "I suggest", "Consider": the title is quoted
 
 PREFER_APPS = ["Netflix", "Prime Video", "JioHotstar"]  # services to open a title in, best first (config prefer_apps)
@@ -186,8 +252,9 @@ _OBJ = (r"(?:it|that|this|that one|this one|wahi|woh|vo|"
         r"(?:the |your |that )?(?:movie |show |film |one )?(?:(?:which |that )?(?:you |u ))?(?:just )?"
         r"(?:recommend\w*|suggest\w*|mention\w*))")
 # "alright then, play it", "play your recommendation", "haan chalao", "yes". A filler alone ("so") is not one.
-PLAY_IT = re.compile(rf"^{_FILL}(?:{_AFFIRM}|(?:{_VERB}\W*)+(?:{_OBJ})?|{_OBJ})\W*(?:then|now|please|karo|kar do|do)?\W*$",
-                     re.I)
+_VOC = r"(?:\W+(?:dude|bro|man|yaar|bhai|buddy|boss))*"  # "play it dude", "yes bro"
+PLAY_IT = re.compile(rf"^{_FILL}(?:{_AFFIRM}|(?:{_VERB}\W*)+(?:{_OBJ})?|{_OBJ}){_VOC}\W*(?:then|now|please|karo|kar do|do)?"
+                     rf"{_VOC}\W*$", re.I)
 # A short lead-in before "play it" ("I'm saying alright then, play it"; "alright then" misheard as "Ollie ithun",
 # 19 Dec). Only with a play word and an object, so a lone "yes" after other words stays a normal turn.
 PLAY_IT_TAIL = re.compile(rf"^(?:[\w']+\W+){{1,4}}?({_FILL}(?:{_VERB}\W*)+(?:{_OBJ}))\W*(?:then|now|please)?\W*$", re.I)
@@ -211,6 +278,19 @@ def follow_up_rule(t: str) -> str:
 
 
 DROPPED_G = re.compile(r"\b([A-Za-z]{2,})in'(?![A-Za-z])")  # "vibin'", "talkin'" -> "vibing", "talking"
+ROMAN = {"II": "2", "III": "3", "IV": "4", "VI": "6", "VII": "7", "VIII": "8", "IX": "9"}
+
+
+def spoken_titles(text: str) -> str:
+    """Titles as people say them (20 Dec: espeak read "The Godfather Part II" as "Part Roman 2"):
+    "Part II" -> "2", "Episode IV" -> "Episode 4", "Vol. 1" -> "Volume 1", "Se7en" -> "Seven".
+    Only the spoken text changes; the TV still searches the real title."""
+    text = re.sub(r"(?<=[A-Za-z] )Part (II|III|IV|VI|VII|VIII|IX|[2-9])\b", lambda m: ROMAN.get(m.group(1), m.group(1)), text)
+    text = re.sub(r"(?<=[A-Za-z0-9] )(II|III|IV|VI|VII|VIII|IX)\b", lambda m: ROMAN[m.group(1)], text)
+    text = re.sub(r"\bVol\. ?(\d)", r"Volume \1", text)
+    return text.replace("Se7en", "Seven")
+
+
 OFFER_TTL_S = 60  # "yes" to "it's on Sony LIV, which you don't pay for: open it anyway?" counts for this long
 # Fallback lines when a persona has none of its own (personas.toml: need_sub, not_here, sub_declined)
 NEED_SUB = ["It's on {app}, but you don't have that subscription. Open it anyway?"]
@@ -370,6 +450,7 @@ class Voices:
         if path not in self.cache:
             self.cache[path] = self._load(path)
         text = DROPPED_G.sub(r"\1ing", text)  # espeak reads "vibin'" as "weebin"; "vibing" it says right
+        text = spoken_titles(text)
         return piper_speak.speak(self.cache[path], text)
 
 
@@ -446,14 +527,23 @@ def main():
     last_pick: list = []  # [time, title] of the last suggested title
     recent_picks: list = []  # titles suggested lately, newest last: a random pick skips them
     picks_pool = {**RECOMMEND, **cfg.get("recommend", {})} if isinstance(cfg.get("recommend"), dict) else RECOMMEND
-    where.warm(picks_pool)
+    where.warm(list(picks_pool))
+    joke_deck: dict = {}   # persona -> jokes not told yet, shuffled
+    last_joke: dict = {}   # persona -> time of the last joke, for "another one"
+    last_told: dict = {}   # persona -> the last joke told
+    last_lead: dict = {}   # persona -> the last lead-in before a picked title
+    mood_wait: list = []   # [time] while "what are you in the mood for?" waits for an answer
+    pick_genres: list = []  # [time, genres] of the last title the server picked
 
-    def random_pick(apps: dict, avoid: str) -> str:
-        """A random title from the pool that one of the user's services carries, not suggested lately."""
+    def random_pick(apps: dict, avoid: str, genres: list | None = None) -> str:
+        """A random title from the pool, of one of `genres` (None or ["any"]: all), that one of the user's
+        services carries and that was not suggested lately."""
         import random
         mine = cfg.get("subscriptions") or cfg.get("prefer_apps", PREFER_APPS)
         seen = {t.lower() for t in recent_picks} | {avoid.lower()}
-        pool = [t for t in picks_pool if t.lower() not in seen and where.cached(t)]  # pool names: line lookup
+        want = set(genres or []) - {"any"}
+        pool = [t for t, (_, g) in picks_pool.items() if t.lower() not in seen and where.cached(t)
+                and (not want or want & set(g.split()))]
         random.shuffle(pool)
         for t in pool:
             o = where.offer(t, list(apps), mine)
@@ -547,9 +637,30 @@ def main():
         a, t = one.last_action.get(pid, ("", 0.0))
         return a if time.time() - t <= brain.FORGET_AFTER_S else ""
 
+    def weak_title(fast: dict) -> bool:
+        """A parsed "play X" whose X is one word that is neither a known title nor exactly a catalogue title,
+        soon after a suggestion: most likely "play it" misheard ("play it dude" heard as "Play Dud" searched
+        Netflix's "Dude", 20 Dec). Real one-word titles ("play Dune", "play Coco") still go to the parser."""
+        q = fast.get("query") or ""
+        if fast["action"] != "search" or fast.get("app") or len(q.split()) != 1:
+            return False
+        if not (last_pick and time.time() - last_pick[0] < PICK_TTL_S):
+            return False
+        return commands.key(q) not in mind.titles and not where.exact(q)
+
     def one_decide(pid: str, text: str, apps: list[str], state: dict) -> dict:
         """Fast parser first, else the one model. Further sentences go in `_more`."""
         fast = mind.decide_fast(pid, text, apps)
+        if fast and weak_title(fast) and time.time() - last_pick[0] < PLAY_IT_S:
+            # within a minute of a suggestion: "play it" misheard; play the suggestion (the model answered
+            # "Which one?" to "Play Dud" on the bench)
+            title = last_pick[1].strip('"')
+            log.info("parser search %r right after suggesting %r: play the suggestion", fast["query"], title)
+            fast = {**fast, "query": title, "rule": "play_it_misheard",
+                    "say": random_line(mind.personas[pid], "search").format(app="", level=0, query=title)}
+        elif fast and weak_title(fast):  # the model has the suggestion in its history: it decides
+            log.info("parser search %r right after a suggestion: the model decides", fast["query"])
+            fast = None
         if fast:
             one.note(pid, text, state, fast, fast["say"])
             one.last_action[pid] = (fast["action"], time.time())
@@ -579,6 +690,9 @@ def main():
         """Benchmark hook: a new evening. Forgets chat, the brain's recap and the last suggestion."""
         last_pick.clear()
         recent_picks.clear()
+        mood_wait.clear()
+        pick_genres.clear()
+        last_joke.clear()
         mind.timeline.clear()
         mind.last = None  # back to the default persona
         if one:
@@ -769,6 +883,54 @@ def main():
                     ctx["greeting"] = kind
                     if one:
                         one.note(pid, text or heard, state, offered[0], offered[0]["say"])
+            waiting = bool(mood_wait) and time.time() - mood_wait[0] < MOOD_WAIT_S
+            mood_wait.clear()
+            jokes = persona.get("lines", {}).get("jokes") or []
+            after = time.time() - last_joke.get(pid, 0) < JOKE_MORE_S and \
+                last_joke.get(pid, 0) > (pick_genres[0] if pick_genres else 0)
+            if jokes and not (offered or silence) and not (waiting and commands.moods(text or heard)) \
+                    and commands.joke(text or heard, after):
+                import random  # a recorded joke in the character's real voice; the deck runs out before one repeats
+                if not joke_deck.get(pid):
+                    deck = [j for j in jokes if voices.cached(pid, j)] or jokes
+                    random.shuffle(deck)
+                    if len(deck) > 1 and deck[-1] == last_told.get(pid):  # not the same joke twice in a row
+                        deck.insert(0, deck.pop())
+                    joke_deck[pid] = deck
+                said = last_told[pid] = joke_deck[pid].pop()
+                last_joke[pid] = time.time()
+                offered = ({"action": "chat", "app": "", "query": "", "level": 0, "say": said}, [])
+                ctx["joke"] = True
+                if one:
+                    one.note(pid, text or heard, state, offered[0], said)
+            if not (offered or silence) and persona.get("lines", {}).get("ask_mood") and not PICK_LANG.search(text or heard):
+                # a recommendation: ask the mood first, then a random title of that genre (never the model's
+                # first idea, 20 Dec); "something else" stays in the genre; "surprise me" picks from all
+                ask, genres = commands.pick_ask(text or heard), commands.moods(text or heard)
+                again = bool(pick_genres) and time.time() - pick_genres[0] < PICK_MORE_S
+                want = genres if (waiting or ask) and genres else \
+                    (pick_genres[1] if again else ["any"]) if ask == "more" else None
+                import random
+                if want:
+                    title = random_pick(apps, "", want)
+                    if title:
+                        leads = persona.get("lines", {}).get("pick") or PICK_LEAD
+                        lead = last_lead[pid] = random.choice([x for x in leads if x != last_lead.get(pid)] or leads)
+                        offered = ({"action": "chat", "app": "", "query": "", "level": 0,
+                                    "say": lead.format(query=title, app="", level=0) + " " + picks_pool[title][0]}, [])
+                        pick_genres[:] = [time.time(), want]
+                        last_pick[:] = [time.time(), title]
+                        recent_picks.append(title)
+                        del recent_picks[:-30]
+                        ctx["pick"] = f'{" ".join(want)} -> {title}'
+                elif ask == "new":
+                    lines = persona.get("lines", {}).get("ask_mood") or ASK_MOOD
+                    lines = [ln for ln in lines if voices.cached(pid, ln)] or lines
+                    offered = ({"action": "chat", "app": "", "query": "", "level": 0, "say": random.choice(lines)}, [])
+                    mood_wait[:] = [time.time()]
+                    ctx["ask_mood"] = True
+                if offered and one:
+                    one.note(pid, text or heard, state, offered[0], offered[0]["say"])
             if offered:
                 d = dict(offered[0])
             elif silence or brain.is_noise(heard):
@@ -849,7 +1011,7 @@ def main():
                 if new:
                     swapped = (said.group(1), new)  # the model's next sentences describe its own title: dropped
                     end = "?" if d["say"][said.end():].lstrip().startswith("?") else "."
-                    d["say"] = (d["say"][:said.start()] + "\"" + new + "\"" + end + " " + picks_pool[new]).strip()
+                    d["say"] = (d["say"][:said.start()] + "\"" + new + "\"" + end + " " + picks_pool[new][0]).strip()
                     ctx["random_pick"] = f"{said.group(1)} -> {new}"
                     gen = d.pop("_more", None)
                     if hasattr(gen, "close"):
