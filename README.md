@@ -1,4 +1,4 @@
-# tv-voice
+# talking-bad
 
 A local voice assistant for Google TV with characters. It replaces Google Assistant on the remote's mic
 button: you talk to a character ("Max, put on something funny"), it answers in its own voice and works
