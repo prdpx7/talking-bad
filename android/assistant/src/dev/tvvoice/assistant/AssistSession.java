@@ -270,6 +270,7 @@ public class AssistSession extends VoiceInteractionSession {
             if (actions != null && actions.length() > 0) {
                 Context ctx = getContext().getApplicationContext();
                 Thread me = Thread.currentThread();
+                Actions.progress = s -> { if (me == turnThread) show(shown + "\n" + s); };
                 acts = new Thread(() -> {
                     int failed = Actions.run(ctx, actions);
                     if (failed > 0 && me == turnThread) {

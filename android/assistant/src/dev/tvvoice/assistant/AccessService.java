@@ -170,9 +170,14 @@ public class AccessService extends AccessibilityService {
             SystemClock.sleep(200);
         }
         if (root == null) return null;
+        SystemClock.sleep(SEEN_MS);  // let the title page be seen before anything moves
         AccessibilityNodeInfo ways = null;
         for (AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByText("ways to watch")) {
             if (n.getText() != null && WAYS.matcher(n.getText()).matches()) ways = n;
+        }
+        if (ways != null) {
+            focus(ways);
+            SystemClock.sleep(SEEN_MS);
         }
         if (ways != null && click(ways)) {  // a list of services: rows "Open in <service>" (rent and buy rows have none)
             while (SystemClock.uptimeMillis() < end) {
@@ -191,7 +196,9 @@ public class AccessService extends AccessibilityService {
                         pick = rows.get(0);
                         name = String.valueOf(pick.getText()).replaceFirst("(?i)^Open in ", "").trim();
                     }
-                    return !PAID.matcher(String.valueOf(pick.getText())).find() && click(pick) ? name : null;
+                    if (PAID.matcher(String.valueOf(pick.getText())).find()) return null;
+                    choose(pick, name);
+                    return click(pick) ? name : null;
                 }
                 SystemClock.sleep(200);
             }
@@ -199,9 +206,47 @@ public class AccessService extends AccessibilityService {
         }
         for (AccessibilityNodeInfo n : root.findAccessibilityNodeInfosByText("Watch now")) {  // one service: its button
             String d = String.valueOf(n.getContentDescription());
-            if (d.endsWith(", Watch now") && !PAID.matcher(d).find() && click(n)) return d.substring(0, d.length() - 11);
+            if (d.endsWith(", Watch now") && !PAID.matcher(d).find()) {
+                String name = d.substring(0, d.length() - 11);
+                choose(n, name);
+                if (click(n)) return name;
+            }
         }
+        android.util.Log.i("TvVoice", "openTitle: no included service on the title page; buttons " + labels(root));
         return null;
+    }
+
+    private static final long SEEN_MS = 450, CHOSEN_MS = 750;
+
+    /** Show the choice before pressing it: the focus moves to the service and the pill names it (20 Dec: the
+     *  page opened with JioHotstar focused and Netflix opened 100 ms later, which looked like a wrong press). */
+    private static void choose(AccessibilityNodeInfo n, String name) {
+        Actions.step("Opening in " + name + "…");
+        focus(n);
+        SystemClock.sleep(CHOSEN_MS);
+    }
+
+    private static void focus(AccessibilityNodeInfo n) {
+        for (int i = 0; n != null && i < 6; i++, n = n.getParent()) {
+            if (n.isFocusable() && n.performAction(AccessibilityNodeInfo.ACTION_FOCUS)) return;
+        }
+    }
+
+    /** Text and descriptions of the clickable nodes, for the log when no service could be pressed. */
+    private static String labels(AccessibilityNodeInfo root) {
+        StringBuilder out = new StringBuilder();
+        List<AccessibilityNodeInfo> q = new ArrayList<>();
+        q.add(root);
+        for (int i = 0, n = 0; i < q.size() && i < 800 && n < 25; i++) {
+            AccessibilityNodeInfo x = q.get(i);
+            CharSequence t = x.getText() != null ? x.getText() : x.getContentDescription();
+            if (x.isClickable() && t != null && t.length() > 0) {
+                out.append('[').append(t).append("] ");
+                n++;
+            }
+            for (int c = 0; c < x.getChildCount(); c++) if (x.getChild(c) != null) q.add(x.getChild(c));
+        }
+        return out.toString();
     }
 
     private static boolean click(AccessibilityNodeInfo n) {

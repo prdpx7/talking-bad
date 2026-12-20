@@ -96,6 +96,7 @@ final class Actions {
                 return true;
             }
             case "open_url": {
+                if (!a.optString("package").isEmpty()) step("Opening in " + label(c, a.getString("package")) + "…");
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(a.getString("url"))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
                 if (!a.optString("package").isEmpty()) i.setPackage(a.getString("package"));
                 try { c.startActivity(i); } catch (ActivityNotFoundException e) { return open(c, a.optString("package")); }
@@ -148,6 +149,24 @@ final class Actions {
         }
     }
 
+    /** What the voice pill shows while a slow action runs, step by step (set by the voice session, else null). */
+    static volatile java.util.function.Consumer<String> progress;
+
+    static void step(String s) {
+        java.util.function.Consumer<String> p = progress;
+        if (p != null) p.accept(s);
+    }
+
+    /** An app's name as the TV shows it, for the pill. */
+    private static String label(Context c, String pkg) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+        } catch (Exception e) {
+            return pkg;
+        }
+    }
+
     /** {"type": "find_title", "query": title, "prefer": [service names], "fallback": [actions]}: Google TV's own
      *  search finds the title and the services that have it; the best included one opens (never rent or buy).
      *  Without a title page or an included service, runs the fallback actions instead (e.g. a YouTube search). */
@@ -157,12 +176,14 @@ final class Actions {
         for (int i = 0; p != null && i < p.length(); i++) prefer.add(p.getString(i));
         String app = null;
         if (acc != null) {
+            step("Finding “" + a.getString("query") + "”…");
             c.startActivity(new Intent("android.search.action.GLOBAL_SEARCH")
                     .putExtra(android.app.SearchManager.QUERY, a.getString("query")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             app = acc.openTitle(prefer, 9000);
         }
         Log.i(Config.TAG, "find_title " + a.optString("query") + " -> " + app);
         if (app == null) {
+            step("Not on your apps. Searching YouTube…");
             JSONArray fb = a.optJSONArray("fallback");
             return fb != null && fb.length() > 0 && run(c, fb) == 0;
         }

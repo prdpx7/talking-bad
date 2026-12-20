@@ -56,7 +56,7 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 |---|---|
 | `open_app`, `open_url` | launcher intents; a title link, then "Who's watching?" passed by pressing the focused profile |
 | `play_title` | an app's title intent with the title as `SearchManager.QUERY` (`brain.TITLE_INTENTS`): Starfish's own `dev.starfish.tv.action.PLAY` plays the library match; Jellyfin's `ACTION_SEARCH` opens its search results. The app sends no other intent. |
-| `find_title` | Google TV's global search for the title, then its title page read through accessibility; the best included service by the server's priority list is pressed. Rent and buy are never pressed. Fallback actions (a YouTube search) run when no service has it. |
+| `find_title` | Google TV's global search for the title, then its title page read through accessibility; the best included service by the server's priority list is pressed. Rent and buy are never pressed. Fallback actions (a YouTube search) run when no service has it. The pill shows each step ("Finding X…", "Opening in Netflix…"), and the focus moves to the chosen service for a moment before it is pressed, so the choice is visible. When nothing can be pressed, the log lists the page's buttons. |
 | `media`, `seek` | the playing app's media session (needs notification access): play, pause, stop, next, previous, seek by or to a time. Netflix ignores a seek while it plays, so the app pauses, seeks, plays and checks the position. |
 | `volume`, `mute` | `AudioManager` |
 | `key`, `click_text`, `type_text` | accessibility service: back, home, focus moves, select, clicking a label, typing a search |
