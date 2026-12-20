@@ -6,7 +6,8 @@ installed on the TV, and returns that app's own title link. The TV apps accept t
 `dumpsys package`: Netflix /title/*, Hotstar any www.hotstar.com path, Prime app.primevideo.com, Sony LIV
 www.sonyliv.com). Only the title is sent; answers are cached for a week.
 
-Choice: the app the user named, else the app on screen if it has the title, else PREFER order.
+Choice: the app the user named, else the app on screen if it has the title, else PREFER order (find);
+offer() follows the user's own order of services instead.
 """
 
 import json
@@ -81,6 +82,26 @@ def lookup(q: str, timeout: float = 2.5) -> list[dict]:
     return r
 
 
+def cached(q: str) -> bool:
+    """True when the catalogue answer for this title is already on disk (no network call to check it)."""
+    with _lock:
+        hit = _load().get(_norm(q))
+    return bool(hit) and time.time() - hit["t"] < TTL_S
+
+
+def warm(titles: list[str], gap_s: float = 1.0) -> None:
+    """Look titles up in the background, one at a time, so picking among them never waits on the network."""
+    def run():
+        for t in titles:
+            if not cached(t):
+                try:
+                    lookup(t, timeout=5)
+                except Exception:  # noqa: BLE001
+                    pass
+                time.sleep(gap_s)
+    threading.Thread(target=run, daemon=True).start()
+
+
 def _best(q: str) -> dict | None:
     """The catalogue entry that is the title the user said and that streams somewhere, or None."""
     try:
@@ -127,7 +148,7 @@ def offer(q: str, installed: list[str], mine: list[str], screen: str = "") -> di
     links = best["links"]
     ok = [a for a in links if a in installed and (a in mine or a == "YouTube")]
     if ok:
-        app = screen if screen in ok else min(ok, key=lambda a: mine.index(a) if a in mine else 99)
+        app = min(ok, key=lambda a: mine.index(a) if a in mine else 99)  # the user's order, not the open app
         return {"app": app, "url": links[app], "title": best["title"], "have": True}
     rank = sorted(links, key=lambda a: (a not in installed, PREFER.index(a) if a in PREFER else 99))
     if not rank:

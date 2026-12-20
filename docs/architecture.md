@@ -61,7 +61,7 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 |---|---|
 | `open_app`, `open_url` | launcher intents; a title link, then "Who's watching?" passed by pressing the focused profile |
 | `play_title` | an app's title intent with the title as `SearchManager.QUERY` (`brain.TITLE_INTENTS`): Starfish's own `dev.starfish.tv.action.PLAY` plays the library match; Jellyfin's `ACTION_SEARCH` opens its search results. The app sends no other intent. |
-| `find_title` | Google TV's global search for the title, then its title page read through accessibility; the best included service by the server's priority list is pressed. Rent and buy are never pressed. Fallback actions (a YouTube search) run when no service has it. The pill shows each step ("Finding X…", "Opening in Netflix…"), and the focus moves to the chosen service for a moment before it is pressed, so the choice is visible. When nothing can be pressed, the log lists the page's buttons. |
+| `find_title` | Google TV's global search for the title, then its title page read through accessibility; the best included service by the server's priority list is pressed. Rent and buy are never pressed. Fallback actions (a YouTube search) run when no service has it. The pill shows each step ("Finding X…", "Opening in Netflix…"), and it is paced like a person with a remote: the title page is held (`SEEN_MS` 900), the focus walks down the services list a row at a time (`STEP_MS` 400) and rests on the choice (`CHOSEN_MS` 900) before it is pressed. A fallback title link shows its own "Opening in X…" step, not the YouTube one. When nothing can be pressed, the log lists the page's buttons. |
 | `media`, `seek` | the playing app's media session (needs notification access): play, pause, stop, next, previous, seek by or to a time. Netflix ignores a seek while it plays, so the app pauses, seeks, plays and checks the position. |
 | `volume`, `mute` | `AudioManager` |
 | `key`, `click_text`, `type_text` | accessibility service: back, home, focus moves, select, clicking a label, typing a search |
@@ -154,17 +154,27 @@ A turn:
    not ask for is swapped for one of the config's `picks` (list: `INDIAN_TITLES`, default
    `indian-titles.json`). A question that names someone from the characters' lives (`lore_people` in `personas.toml`) goes to
    chat, not web search. A sentence ends at "!", "?" or a single period, never at an ellipsis.
+   A plain ask for a pick ("recommend something", "something else", "what should I watch") gets a random
+   title from `RECOMMEND` in `edge_server.py` (about 75 well-known films, each with one line about it;
+   config `recommend` adds more) that a service the user pays for carries and that was not suggested in
+   the last 30. The character's own lead-in stays ("Try", "I suggest"); the model's later sentences,
+   which describe its own title, are dropped, and the history records what was said. Asks with a genre,
+   language or "like X", and questions about the last pick, keep the model's pick. The pool is looked up
+   in the background at start, so picking never waits on the network.
 7. Actions: `brain.plan_actions` turns the decision into app actions. A search with no app
    named first asks the title lookup (`where.offer`): a service the user pays for
-   (`subscriptions` in `personas.toml`, default `prefer_apps`) or free YouTube opens the title page
-   directly; a title only on another installed service gets a question in the character's words
+   (`subscriptions` in `personas.toml`, default `prefer_apps`) or free YouTube has it: then `find_title`
+   opens it the way a person would, through Google TV's search and title page, picking the first
+   service in `prefer_apps` order (Netflix, Prime Video, JioHotstar), whichever app is on screen. The
+   lookup's title link is only the fallback when that page fails: Netflix shows its home page for a
+   title link, so a link never goes first; a title only on another installed service gets a question in the character's words
    (`need_sub` lines: "it's on Sony LIV, but you don't have that subscription. Open it anyway?"),
    and a plain yes or no in the next 60 s (`commands.answer`) opens it or leaves it (`sub_declined`),
    without the model; a service not on the TV is named (`not_here`). The model's history records
    that it asked. Suggested titles are looked up in the background so "play it" finds them cached.
    A title the lookup does not know becomes `find_title` (priority `prefer_apps`, default Netflix,
    Prime Video, JioHotstar); clips, songs, trailers and news go to a YouTube search; a named app opens the
-   title's page from the title lookup (`where.py`), or, for an app with a title intent, hands it the
+   title through `find_title` with that app alone (the lookup's link as fallback), or, for an app with a title intent, hands it the
    title (Starfish plays it, Jellyfin shows its search). A query that is a request, not a title
    ("play a movie", or a misheard command), is never searched: Google TV's search belongs to
    Google's assistant, which answers a sentence aloud. The persona asks again instead. `web_search` queries SearXNG and a second

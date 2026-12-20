@@ -88,6 +88,96 @@ ASKED_INDIAN = re.compile(r"\b(?:hindi|bollywood|desi|indian|tamil|telugu|malaya
                           r"south|srk|shah ?rukh|salman|aamir|akshay|ranbir|ranveer|alia|deepika|hrithik|amitabh|"
                           r"ajay|kartik|ayushmann|rajkummar|prabhas|rajinikanth|allu|vijay|kareena|katrina|priyanka)\b",
                           re.I)
+# Titles to recommend (config `recommend` replaces it). The model kept naming the same two films every evening
+# (20 Dec: "The Social Network", "Parasite"), so a plain "recommend something" gets a random title from here that
+# one of the user's services carries and that was not suggested lately; asks with a genre or language keep the
+# model's own pick.
+RECOMMEND = {  # title: one line about it, said after the character's own "Try ..." when the title is swapped in
+    "Fight Club": "An insomniac, a soap salesman, and rules nobody keeps.",
+    "The Matrix": "Red pill or blue pill. Pick carefully.",
+    "The Godfather": "Family, loyalty, and an offer nobody refuses.",
+    "The Godfather Part II": "The rise of a father and the fall of a son.",
+    "Raiders of the Lost Ark": "A whip, a hat, and the Ark of the Covenant.",
+    "Indiana Jones and the Last Crusade": "Indy and his father, chasing the Holy Grail.",
+    "Indiana Jones and the Temple of Doom": "Mine carts, a cursed temple, and a stolen stone.",
+    "Star Wars": "A farm boy, a smuggler, and a princess against an Empire.",
+    "The Empire Strikes Back": "The best of the saga. And that twist.",
+    "Return of the Jedi": "The Empire's last stand, and a son facing his father.",
+    "Pulp Fiction": "Hitmen, a boxer, and a briefcase. Out of order, on purpose.",
+    "The Dark Knight": "The Joker wants to watch Gotham burn.",
+    "Interstellar": "A dying Earth, a wormhole, and time slipping away.",
+    "Gladiator": "A general turned slave turned gladiator, out for revenge.",
+    "The Shawshank Redemption": "Two prisoners, twenty years, and a lot of patience.",
+    "Goodfellas": "As far back as he can remember, he wanted to be a gangster.",
+    "Se7en": "Two detectives, seven deadly sins, and one box.",
+    "The Departed": "A cop in the mob, a mobster in the cops.",
+    "Heat": "A master thief and the detective who matches him.",
+    "Jurassic Park": "Dinosaurs are back. Nobody planned for what comes next.",
+    "Back to the Future": "A DeLorean, 88 miles per hour, and 1955.",
+    "Terminator 2: Judgment Day": "The machine is back, and this time it protects.",
+    "Alien": "In space, no one can hear you scream.",
+    "Aliens": "This time there are a lot more of them.",
+    "Die Hard": "One cop, one building, and a very bad Christmas party.",
+    "Mad Max: Fury Road": "Two hours of chase, and every minute counts.",
+    "The Prestige": "Two magicians, one obsession. Are you watching closely?",
+    "Memento": "A man with no short-term memory hunts a killer, backwards.",
+    "No Country for Old Men": "A bag of money and a killer with a coin.",
+    "The Silence of the Lambs": "An FBI trainee needs help from Hannibal Lecter.",
+    "Casino": "Vegas, the mob, and everything going wrong.",
+    "Scarface": "Say hello to my little friend.",
+    "Taxi Driver": "A lonely cabbie in a city that is falling apart.",
+    "Kill Bill: Vol. 1": "The Bride wakes up and makes a list.",
+    "Inglourious Basterds": "A plan to end the war in one cinema.",
+    "Django Unchained": "A freed slave and a bounty hunter, out to get his wife back.",
+    "The Lord of the Rings: The Fellowship of the Ring": "Nine walkers, one ring, and a long road.",
+    "The Lord of the Rings: The Return of the King": "The last battle for Middle-earth.",
+    "Forrest Gump": "Life is like a box of chocolates.",
+    "Saving Private Ryan": "Eight men sent to bring one man home.",
+    "The Green Mile": "A death row guard and a prisoner with a gift.",
+    "Catch Me If You Can": "A teenage con man and the FBI agent chasing him.",
+    "The Wolf of Wall Street": "Greed, excess, and a broker who never stops.",
+    "Oppenheimer": "The man who built the bomb, and what it cost him.",
+    "Dune": "A desert planet, a spice, and a boy who becomes a prophet.",
+    "Blade Runner 2049": "A replicant hunter finds a secret that could change everything.",
+    "Top Gun: Maverick": "Maverick is back, and the flying is real.",
+    "John Wick": "They killed his dog. Big mistake.",
+    "The Bourne Identity": "A man with no memory and a lot of skills.",
+    "Casino Royale": "Bond's first mission, and the poker game of his life.",
+    "Mission: Impossible - Fallout": "Ethan Hunt, stolen plutonium, and a helicopter chase.",
+    "Avengers: Endgame": "Half the universe is gone. Time to get it back.",
+    "Iron Man": "A billionaire builds a suit in a cave.",
+    "Guardians of the Galaxy": "Five misfits, one orb, and a great mixtape.",
+    "The Truman Show": "His whole life is a TV show, and he has no idea.",
+    "Groundhog Day": "The same day, again and again, until he gets it right.",
+    "The Big Lebowski": "The Dude, a stolen rug, and a lot of bowling.",
+    "Fargo": "A car salesman's plan goes wrong in the snow.",
+    "Zodiac": "The hunt for a killer who taunted San Francisco.",
+    "Prisoners": "Two girls go missing, and a father takes matters into his own hands.",
+    "Gone Girl": "His wife disappears, and everyone thinks he did it.",
+    "Shutter Island": "A marshal, an island asylum, and a missing patient.",
+    "Whiplash": "A drummer and a teacher who pushes too far.",
+    "Inception": "A heist inside a dream, inside a dream.",
+    "The Grand Budapest Hotel": "A concierge, a stolen painting, and a lot of style.",
+    "Knives Out": "A rich man dies, and the whole family is a suspect.",
+    "Ocean's Eleven": "Eleven thieves, three casinos, one night.",
+    "The Usual Suspects": "Five criminals and the legend of Keyser Soze.",
+    "Reservoir Dogs": "A heist gone wrong, and one of them is a cop.",
+    "The Sixth Sense": "A boy who sees dead people.",
+    "Jaws": "You're gonna need a bigger boat.",
+    "E.T. the Extra-Terrestrial": "A boy, an alien, and a bike ride across the moon.",
+    "The Terminator": "A machine from the future, sent to kill one woman.",
+    "Predator": "Commandos in the jungle, and something hunting them.",
+    "Edge of Tomorrow": "Live, die, repeat, until he wins the war.",
+}
+ASKS_PICK = re.compile(r"\b(?:recommend|suggest|something|anything|else|another|other|watch|kuch|koi)\b", re.I)
+PICK_KIND = re.compile(  # a kind of title asked for: the model's pick fits it, a random one would not
+    r"\b(?:comed\w*|funny|horror|scary|thriller|romanti\w*|romance|rom ?com|action|animat\w*|anime|cartoon|kids?|"
+    r"family|documentar\w*|hindi|bollywood|indian|tamil|telugu|malayalam|korean|japanese|series|shows?|sitcom|"
+    r"sci ?fi|war|crime|drama|mystery|western|musical|(?:something|movies?|films?|shows?|one) like|similar|starring|directed|light|short|new|latest|recent)\b",
+    re.I)
+PICK_BACK = re.compile(r"\b(?:suggested|recommended|said|told|did you|was it|what was|which one was|again|repeat)\b", re.I)
+SUGGESTED = re.compile(r"[\"“]([A-Z0-9][^\"”]{1,60})[\"”]")  # "Try", "I suggest", "Consider": the title is quoted
+
 PREFER_APPS = ["Netflix", "Prime Video", "JioHotstar"]  # services to open a title in, best first (config prefer_apps)
 _AFFIRM = r"(?:ok(?:ay)?|yes|yeah|haan|sure|chalo)"  # alone, right after a suggestion, these mean "play it"
 _FILL = r"(?:(?:so|then|alright|all right|fine|cool|great|nice|accha|theek hai|oye|arre|dude|bro|bhai|yo|" + _AFFIRM[3:-1] + r")\W+)*"
@@ -354,6 +444,30 @@ def main():
         return {"action": "none", "app": "", "level": 0, "query": "", "say": random_line(persona, "none")}
     mind = brain.Brain(cfg, LLM_URL)
     last_pick: list = []  # [time, title] of the last suggested title
+    recent_picks: list = []  # titles suggested lately, newest last: a random pick skips them
+    picks_pool = {**RECOMMEND, **cfg.get("recommend", {})} if isinstance(cfg.get("recommend"), dict) else RECOMMEND
+    where.warm(picks_pool)
+
+    def random_pick(apps: dict, avoid: str) -> str:
+        """A random title from the pool that one of the user's services carries, not suggested lately."""
+        import random
+        mine = cfg.get("subscriptions") or cfg.get("prefer_apps", PREFER_APPS)
+        seen = {t.lower() for t in recent_picks} | {avoid.lower()}
+        pool = [t for t in picks_pool if t.lower() not in seen and where.cached(t)]  # pool names: line lookup
+        random.shuffle(pool)
+        for t in pool:
+            o = where.offer(t, list(apps), mine)
+            if o and o["have"] and o["app"] in mine:
+                return t
+        return ""
+
+    def title_action(title: str, prefer: list, pkg: str, url: str) -> dict:
+        """Open a title the way a person would: Google TV's search, its title page, then the first service in
+        `prefer` that has it. The catalogue's link is only the fallback: Netflix opens its home page for a
+        title link (20 Dec, "Inception"), so it never goes first."""
+        return {"type": "find_title", "query": title, "prefer": prefer,
+                "fallback": [{"type": "open_url", "package": pkg, "url": url}]}
+
     sub_offer: list = []  # [time, where.offer()] while "open it anyway?" waits for a yes or no
     last_greet: dict = {}  # persona -> its last recorded greeting, not said twice in a row
     collect: dict = {"id": None, "until": 0.0, "last": None}  # armed test-set prompt
@@ -464,6 +578,7 @@ def main():
     def reset():
         """Benchmark hook: a new evening. Forgets chat, the brain's recap and the last suggestion."""
         last_pick.clear()
+        recent_picks.clear()
         mind.timeline.clear()
         mind.last = None  # back to the default persona
         if one:
@@ -633,7 +748,7 @@ def main():
                 if said == "yes" and apps.get(o["app"]):
                     offered = ({"action": "search", "app": o["app"], "query": o["title"], "level": 0,
                                 "say": random_line(persona, "open_app").format(app=o["app"], level=0, query="")},
-                               [{"type": "open_url", "package": apps[o["app"]], "url": o["url"]}])
+                               [title_action(o["title"], [o["app"]], apps[o["app"]], o["url"])])
                 elif said == "no":
                     offered = ({"action": "chat", "app": "", "query": "", "level": 0,
                                 "say": persona_line(persona, "sub_declined", SUB_DECLINED)}, [])
@@ -698,9 +813,9 @@ def main():
                 prefer = [a for a in cfg.get("prefer_apps", PREFER_APPS) if a in apps]
                 mine = cfg.get("subscriptions") or cfg.get("prefer_apps", PREFER_APPS)  # services the user pays for
                 got = where.offer(d["query"], list(apps), mine, state["screen"])
-                if got and got["have"]:  # the catalogue's link opens the title page in that app directly
-                    d["app"], d["query"] = got["app"], got["title"]
-                    actions = [{"type": "open_url", "package": apps[got["app"]], "url": got["url"]}]
+                if got and got["have"]:  # Google TV's search and title page, the user's order of services; the
+                    d["app"], d["query"] = got["app"], got["title"]  # catalogue's link only if that page fails
+                    actions = [title_action(got["title"], prefer, apps[got["app"]], got["url"])]
                 elif got:  # only on a service the user does not pay for: say so and ask, never open YouTube instead
                     key, lines = ("need_sub", NEED_SUB) if got["installed"] else ("not_here", NOT_HERE)
                     say = persona_line(persona, key, lines).format(app=got["app"], query=got["title"], level=0)
@@ -721,11 +836,28 @@ def main():
                 hit = where.find(d["query"], list(apps), named, state["screen"])  # the title page, no search hop
                 if hit and apps.get(hit["app"]):
                     d["app"], d["query"] = hit["app"], hit["title"]
-                    actions = [{"type": "open_url", "package": apps[hit["app"]], "url": hit["url"]}]
+                    actions = [title_action(hit["title"], [hit["app"]], apps[hit["app"]], hit["url"])]
                     opening = persona.get("lines", {}).get("open_app")
                     if opening:
                         import random
                         d["say"] = random.choice(opening).format(app=hit["app"], level=0, query="")
+            swapped = None  # (old title, new title) when the model's suggestion was replaced by a random one
+            said = SUGGESTED.search(d.get("say") or "") if d["action"] == "chat" and one and not offered else None
+            if said and ASKS_PICK.search(spoken) and not PICK_KIND.search(spoken) and not PICK_BACK.search(spoken) \
+                    and not PICK_BACK.search(d["say"]):
+                new = random_pick(apps, said.group(1))
+                if new:
+                    swapped = (said.group(1), new)  # the model's next sentences describe its own title: dropped
+                    end = "?" if d["say"][said.end():].lstrip().startswith("?") else "."
+                    d["say"] = (d["say"][:said.start()] + "\"" + new + "\"" + end + " " + picks_pool[new]).strip()
+                    ctx["random_pick"] = f"{said.group(1)} -> {new}"
+                    gen = d.pop("_more", None)
+                    if hasattr(gen, "close"):
+                        gen.close()  # closed, it writes no history: record what was really said
+                    one.note(pid, text or heard, state, {"action": "chat"}, d["say"])
+            if said:
+                recent_picks.append(swapped[1] if swapped else said.group(1))
+                del recent_picks[:-30]
             pick = re.search(r"[Ss]ay play ([^.?!]+)", d.get("say") or "") if d["action"] == "chat" else None
             if pick and STATEFUL_RULES and cfg.get("picks") and pick.group(1).strip().lower() not in ("it", "that", "this") \
                     and not where.find(pick.group(1).strip(), list(apps)):

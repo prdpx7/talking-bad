@@ -28,7 +28,7 @@ CASES = {  # query, screen -> (app, have, installed) or None
     ("Chernobyl", ""): ("JioHotstar", True, None),
     ("The Social Network", ""): ("Sony LIV", False, True),
     ("Inception", ""): ("Netflix", True, None),
-    ("Inception", "JioHotstar"): ("JioHotstar", True, None),  # the app on screen has it
+    ("Inception", "JioHotstar"): ("Netflix", True, None),  # the user's order, not the app on screen
     ("Parasite", ""): None,  # only a different title streams: Google TV's search, as before
     ("Ted Lasso", ""): ("Apple TV", False, False),
     ("Big Buck Bunny", ""): ("YouTube", True, None),
