@@ -1,7 +1,8 @@
 """Fine-tunes the one-model brain (docs/specs/one-model-brain.md) on whole evenings.
 
 Data:
-- data/brain/evenings.jsonl (make_evenings.py): teacher-written evenings, checked against gold.
+- data/brain/evenings.jsonl (make_evenings.py): teacher-written evenings, checked against gold. A turn with
+  "heard" (noisy_turns.py) gives the model the speech-to-text version of the user's line; the answer stays gold.
 - Command chains: 3 to 8 labelled commands from data/brain/train-compact-v5.jsonl, each answered with one of the
   persona's own spoken lines, so actions stay sharp on short, plain commands.
 
@@ -26,7 +27,8 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).parent), str(REPO / "server")]
 import brain  # noqa: E402
-import onebrain  # noqa: E402
+import onebrain
+from edge_server import POWER_OFF  # noqa: E402  (the same off-word check the server applies)  # noqa: E402
 
 DATA = REPO / "data" / "brain"
 LLAMA_CPP = Path.home() / ".unsloth" / "llama.cpp"
@@ -40,13 +42,14 @@ def household_apps(rng: random.Random, needed: set[str]) -> list[str]:
 
 
 _GOLD: dict[str, dict] = {}
+CHAINS_FILE = ["train-compact-v5.jsonl"]  # --chains-file (train-compact-v5s.jsonl: scrub_labels.py)
 
 
 def gold_for(text: str) -> dict | None:
     """The labelled decision for a command utterance (train-compact-v5), to relabel turns generated when the TV
     could not do that action yet (brightness): their gold action is known."""
     if not _GOLD:
-        for line in open(DATA / "train-compact-v5.jsonl"):
+        for line in open(DATA / CHAINS_FILE[0]):
             r = json.loads(line)
             d = json.loads(r["assistant"])
             _GOLD[r["utterance"]] = {k: d[k] for k in ("action", "app", "level", "query") if d.get(k)}
@@ -68,6 +71,8 @@ def to_chat(persona: dict, turns: list[dict], rng: random.Random) -> list[dict]:
     turns = [dict(t) for t in turns]
     for t in turns:
         t["user"] = strip_name(t["user"])
+        if t.get("heard"):  # noisy_turns.py: what speech-to-text made of the line; the gold stays the same
+            t["heard"] = strip_name(t["heard"])
     for t in turns:
         g = gold_for(t["user"]) if t.get("kind") == "cannot" else None
         if g and g["action"] in onebrain.ACTIONS:
@@ -78,7 +83,10 @@ def to_chat(persona: dict, turns: list[dict], rng: random.Random) -> list[dict]:
     state = {"screen": rng.choice(["home screen"] * 3 + ["Netflix", "YouTube", "JioHotstar"]),
              "volume": rng.choice([10, 15, 20, 25, 30])}
     for t in turns:
-        msgs.append({"role": "user", "content": onebrain.user(t["user"], state)})
+        if t.get("state"):  # the screen this turn needs (cold "play it": idle -> ask, paused -> play)
+            state = {"screen": t["state"].get("screen", "home screen"), "volume": state.get("volume"),
+                     "media": t["state"].get("media") or {}}
+        msgs.append({"role": "user", "content": onebrain.user(t.get("heard") or t["user"], state)})
         msgs.append({"role": "assistant", "content": onebrain.answer(t["decision"], t["say"])})
         state = onebrain.next_state(state, t["decision"])
     return msgs
@@ -111,16 +119,17 @@ def seek_rows(rng: random.Random, n: int) -> list[tuple[str, dict]]:
 
 def command_chains(personas: dict, n: int, rng: random.Random) -> list[list[dict]]:
     rows = []
-    for line in open(DATA / "train-compact-v5.jsonl"):
+    for line in open(DATA / CHAINS_FILE[0]):
         r = json.loads(line)
         d = json.loads(r["assistant"])
-        if d.get("action") in onebrain.ACTIONS and d["action"] not in ("chat", "web_search"):
+        if d.get("action") in onebrain.ACTIONS and d["action"] not in ("chat", "web_search") and not (
+                d["action"] == "power_off" and not POWER_OFF.search(r["utterance"].lower())):  # the server blocks these
             rows.append((r["utterance"], {k: d[k] for k in ("action", "app", "level", "query") if d.get(k)}))
     rows += seek_rows(rng, max(300, len(rows) // 10))
     key = {"open_app": "open_app", "search": "search", "select": "nav", "up": "nav", "down": "nav", "left": "nav",
            "right": "nav"}
     cannot = []  # commands for devices this home does not have: the answer is chat ("can't do that")
-    for line in open(DATA / "train-compact-v5.jsonl"):
+    for line in open(DATA / CHAINS_FILE[0]):
         r = json.loads(line)
         if json.loads(r["assistant"]).get("action") not in onebrain.ACTIONS:
             cannot.append((r["utterance"], {"action": "chat"}))
@@ -180,6 +189,9 @@ def main():
     ap.add_argument("--micro-tokens", type=int, default=1, help="padded tokens per forward pass (1: one sequence)")
     ap.add_argument("--no-checkpointing", action="store_true", help="faster, more memory")
     ap.add_argument("--chains", type=int, default=3000)
+    ap.add_argument("--chains-file", default="train-compact-v5.jsonl", help="command rows for the chains (data/brain)")
+    ap.add_argument("--base", default="evenings.jsonl", help="the general evenings file in data/brain "
+                    "(evenings-clean-1220.jsonl: clean_evenings.py)")
     ap.add_argument("--limit", type=int, default=0, help="use only this many evenings (smoke test)")
     ap.add_argument("--extra", nargs="*", default=[], help="more files in data/brain in evenings format "
                     "(e.g. chat-gaps-1219.jsonl from make_chat_gaps.py)")
@@ -197,7 +209,8 @@ def main():
 
     rng = random.Random(0)
     personas = tomllib.load(open(REPO / "data" / "personas.toml", "rb"))["persona"]
-    evs = [json.loads(l) for l in open(DATA / "evenings.jsonl")]
+    CHAINS_FILE[0] = a.chains_file
+    evs = [json.loads(l) for l in open(DATA / a.base)]
     if a.limit:
         evs = evs[:a.limit]
     for name in a.extra:

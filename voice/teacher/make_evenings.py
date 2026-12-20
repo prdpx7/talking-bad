@@ -48,6 +48,17 @@ OFF_NOT = ["band kar apni bakwas", "off ho ja tu", "chup ho ja", "subtitles off 
 OFF_YES = ["tv band karo", "turn off the tv", "TV off kar do", "switch off the TV", "television band kar do",
            "TV ko band karo", "turn the TV off", "power off the tv", "shut down the tv", "good night, tv band karo",
            "so jao", "tv bandh kar de bhai"]
+# Focus turns (20 Dec, --focus): follow-ups as people really say them, and picks from several suggestions.
+MESSY_PLAY_IT = ["alright then, play it", "I'm saying alright then, play it", "dude play the movie which you recommended",
+                 "play the one you recommended", "okay okay, play it", "haan wahi lagao", "chalo wahi chala do",
+                 "yeah go ahead, play it", "play what you just said", "that one, play it", "achha theek hai, chalao",
+                 "fine, put it on", "the movie you suggested, play that", "bro just play it", "ok that sounds good, play it"]
+MULTI = ["give me three options", "suggest a few movies", "koi teen movies batao", "what are some good comedies",
+         "give me some options for tonight", "suggest three shows I can binge", "kuch options do yaar"]
+NTH = {0: ["play the first one", "pehli wali lagao", "the first one sounds good, play it", "go with the first one"],
+       1: ["play the second one", "second wala chalao", "dusri wali lagao", "the second one, play it"],
+       2: ["play the third one", "teesri wali chala do", "go with the third one"],
+       -1: ["play the last one", "go with the last one", "aakhri wali chala do", "the last one you said, play that"]}
 GARBLED = ["He maid hum tha hai'd", "Spelled out", "AJC", "the full of the", "wha ta", "mil ka na"]
 KIND_NOTE = {
     "greet": "the user greets you{name}",
@@ -70,7 +81,31 @@ KIND_NOTE = {
     "offnot": 'VERBATIM user line "{text}". This is NOT a request to switch the TV off; the TV does nothing. '
               'Reply in character, briefly',
     "offyes": 'VERBATIM user line "{text}". The TV switches off now. Say good night in character, briefly',
+    "suggest_multi": 'VERBATIM user line "{text}". Suggest exactly three different real titles, each in double quotes',
+    "cold_chat": 'VERBATIM user line "{text}". Nothing earlier tonight tells what they mean. Ask briefly, in '
+                 'character, what they want; name no title',
+    "recall_last": 'VERBATIM user line "{text}". Repeat the user\'s previous line (the turn just before this one) '
+                   'closely, in character',
+    "vchat": 'VERBATIM user line "{text}". Reply in character, briefly. The TV does nothing (no action, nothing opens)',
+    "cold_play": 'VERBATIM user line "{text}". The TV resumes the paused title. Confirm in a few words, in character',
+    "play_nth": 'VERBATIM user line "{text}". The TV now plays the {nth} of the three titles you just suggested. '
+                'Confirm briefly and name it',
 }
+NTH_NAME = {0: "first", 1: "second", 2: "third", -1: "last (third)"}
+FOCUS = False  # --focus
+# --focus2 (20 Dec, one12f): verified gap rows as command turns, cold openers, mood requests, "my last question"
+GAP_ROWS: list[dict] = []
+COLD_ROWS: list[dict] = []
+MOOD_ROWS: list[str] = []
+# --focus3 (20 Dec, one12g): cold "play it" with the screen state that decides it, and the audit's untrained gaps.
+F3_ROWS: list[dict] = []
+NAMES_OF: dict[str, list[str]] = {}  # persona -> all names, so "talk to <full name>" lands in that character's evening
+COLD_PLAY = ["play it", "play", "chalao", "chala do", "start it", "resume", "play karo", "ok play it", "lagao", "shuru karo",
+             "chalu karo", "continue", "play kar de", "go ahead and play", "haan chalao", "start karo", "ab chalao",
+             "play it bro", "resume karo", "chalo play karo"]
+COLD_APPS = ["Netflix", "YouTube", "Prime Video", "JioHotstar"]
+RECALL_LAST = ["what was my last question?", "what did I just ask you?", "maine abhi kya pucha?", "what did I just say?",
+               "repeat what I said", "mera last question kya tha?"]
 
 
 def command_pool() -> tuple[list[dict], list[dict]]:
@@ -131,17 +166,58 @@ def script(rng: random.Random, names: list[str], titles: list[str], can: list[di
             out.append({"kind": "cannot", **rng.choice(cannot)})
         elif r < 0.26:
             out.append({"kind": "garbled", "text": rng.choice(GARBLED)})
+    if F3_ROWS:
+        mine = {n.lower() for n in NAMES_OF.get(names[0].lower(), names)}
+        others = {n.lower() for ns in NAMES_OF.values() for n in ns} - mine
+        for _ in range(rng.randint(2, 3)):
+            r = rng.choice(F3_ROWS)
+            if any(re.search(rf"\b{re.escape(n)}\b", r["text"].lower()) for n in others):
+                continue  # names another character: the server would hand it to them
+            block = [{"kind": "command", **h} for h in r.get("history", [])]
+            block.append({"kind": "vchat", "text": r["text"]} if r["action"] == "chat" else {"kind": "command", **r})
+            i = rng.randint(1, len(out))
+            out[i:i] = block
+        if rng.random() < 0.5:  # idle screen: ask what to play
+            out[0] = {"kind": "cold_chat", "text": rng.choice(COLD_PLAY), "state": {"screen": "home screen"}}
+        else:  # a title is paused: resume it
+            out[0] = {"kind": "cold_play", "text": rng.choice(COLD_PLAY), "action": "play",
+                      "state": {"screen": rng.choice(COLD_APPS), "media": {"title": rng.choice(titles), "state": "paused",
+                                                                         "position_s": rng.randint(60, 5400)}}}
+    if GAP_ROWS:
+        for _ in range(rng.randint(2, 4)):  # verified gap rows, anywhere after the opener
+            g = rng.choice(GAP_ROWS)
+            step = ({"kind": "webv", "text": g["text"], "query": g.get("query", "")} if g["action"] == "web_search" else
+                    {"kind": "command", **g})
+            out.insert(rng.randint(1, len(out)), step)
+        for _ in range(rng.randint(0, 1)):  # a mood request: the character suggests a title
+            out.insert(rng.randint(1, len(out)), {"kind": "suggest", "text": rng.choice(MOOD_ROWS), "verbatim": True})
+        if rng.random() < 0.5:  # a cold opener: nothing said before it
+            c = rng.choice(COLD_ROWS)
+            out[0] = {"kind": "cold_chat", "text": c["text"]} if c["action"] == "chat" else {"kind": "command", **c}
+        i = rng.randint(2, len(out) - 1)
+        if out[i - 1]["kind"] not in ("probe", "recall_last", "garbled"):
+            out.insert(i, {"kind": "recall_last", "text": rng.choice(RECALL_LAST)})
+    if FOCUS:
+        for s in out:
+            if s["kind"] == "play_it" and rng.random() < 0.6:
+                s.update(text=rng.choice(MESSY_PLAY_IT), verbatim=True)
+        if rng.random() < (0.25 if GAP_ROWS else 0.5):  # at the end, so earlier recall questions keep their answers
+            i = rng.choice(list(NTH))
+            out += [{"kind": "suggest_multi", "text": rng.choice(MULTI)},
+                    {"kind": "play_nth", "idx": i, "text": rng.choice(NTH[i])}]
     for s in out:
-        s["hinglish"] = s["kind"] in ("chat", "fact", "suggest", "play_it", "joke", "probe", "webq") and rng.random() < 0.4
+        s["hinglish"] = not s.get("verbatim") and s["kind"] in ("chat", "fact", "suggest", "play_it", "joke", "probe", "webq") and rng.random() < 0.4
     return out
 
 
 def describe(i: int, s: dict, name: str) -> str:
     note = KIND_NOTE[s["kind"]].format(name=f", calling you {name}" if s["kind"] == "greet" else "",
-                                        text=s.get("text", ""), action=json.dumps(
+                                        text=s.get("text", ""), nth=NTH_NAME.get(s.get("idx"), ""), action=json.dumps(
                                             {k: s[k] for k in ("action", "app", "level", "query") if s.get(k)}))
     if s["kind"] == "fact":
         note += " (keep this exact fact)"
+    if s.get("verbatim"):
+        note = f'VERBATIM user line "{s["text"]}". ' + note
     if s.get("hinglish"):
         note += " [user speaks Hinglish, Roman script]"
     return f"{i}. {s['kind']}: {note}"
@@ -164,6 +240,8 @@ Rules for the assistant's replies ("say"):
 - suggest: suggest exactly one real movie or show, different from earlier ones tonight, title in double quotes
   (like "Dune"). Vary your picks: Indian and international, films and series, all genres.
 - play_it: the TV now plays the last title you suggested. Confirm briefly and name it.
+- suggest_multi: exactly three different real titles, each in double quotes, in one or two short sentences.
+- play_nth: the TV plays the title the user picked from your three. Confirm briefly and name that title.
 - Commands: the TV does it. Confirm in a few words. Never claim anything else happened.
 - Recall questions: answer correctly from this conversation and name the exact thing (exact title, name, feeling,
   app, or the exact words). Never make up something that was not said.
@@ -194,19 +272,22 @@ def check(steps: list[dict], turns: list[dict]) -> tuple[list[dict] | None, str]
     if len(turns) != len(steps):
         return None, f"turns {len(turns)} != {len(steps)}"
     track = ev.Tracker([{**s, "text": t.get("user", "")} for s, t in zip(steps, turns)])
-    out = []
+    out, multi = [], []
     for s, t in zip(steps, turns):
         user, say = (t.get("user") or "").strip(), (t.get("say") or "").translate(QUOTES).strip()
         say = SINGLE_QUOTED.sub(r'"\1"', say)  # 'Title' -> "Title"
         if not user or not say:
             return None, "empty line"
-        if s["kind"] in ("command", "cannot", "garbled", "rude", "negation", "webv", "offnot", "offyes"):
+        if s["kind"] in ("command", "cannot", "garbled", "rude", "negation", "webv", "offnot", "offyes",
+                         "suggest_multi", "play_nth", "cold_chat", "recall_last", "vchat", "cold_play") or s.get("verbatim"):
             user = s["text"]
         if BAD_SAY.search(say) or not say.isascii() or len(say.split()) > 32:
             return None, f"bad say: {say}"
         if s["kind"] == "suggest" and not re.search(r'"[^"]{2,40}"', say):  # the title in double quotes
             return None, f"no title: {say}"
         decision = {"action": "chat"}
+        if s["kind"] == "cold_play":
+            decision = {"action": "play"}
         if s["kind"] == "command":
             decision = {k: s[k] for k in ("action", "app", "level", "query") if s.get(k)}
         elif s["kind"] == "webv":
@@ -222,6 +303,24 @@ def check(steps: list[dict], turns: list[dict]) -> tuple[list[dict] | None, str]
             if not track.picks:
                 return None, "play_it without a pick"
             decision = {"action": "search", "query": track.picks[-1]}
+        elif s["kind"] == "cold_chat" and re.search(r'"[^"]{2,40}"', say):
+            return None, f"cold opener named a title: {say}"
+        elif s["kind"] == "recall_last":
+            prev = out[-1]["user"] if out else ""
+            if not prev or not ev.score("overlap", [prev], say):
+                return None, f"recall_last missed {prev!r}: {say}"
+        elif s["kind"] == "suggest_multi":
+            multi = list(dict.fromkeys(m.strip() for m in re.findall(r'"([^"]{2,40}?)[.,!?]?"', say)))
+            if len(multi) != 3:
+                return None, f"multi needs 3 titles: {say}"
+            track.picks.extend(multi)
+        elif s["kind"] == "play_nth":
+            if len(multi) != 3:
+                return None, "play_nth without three titles"
+            decision = {"action": "search", "query": multi[s["idx"]]}
+            if multi[s["idx"]].lower() not in say.lower():
+                return None, f"play_nth names another title: {say}"
+            track.played.append(multi[s["idx"]])
         if s["kind"] == "probe":
             kind, gold = track.gold(s)
             if kind and not ev.score(kind, gold, say):
@@ -229,7 +328,8 @@ def check(steps: list[dict], turns: list[dict]) -> tuple[list[dict] | None, str]
         if s["kind"] == "fact" and not any(g.lower() in user.lower() for g in s["gold"]) and s["fact"] != "feel":
             return None, f"fact lost: {user}"
         track.update(s, say, decision)
-        out.append({"user": user, "decision": decision, "say": say, "kind": s["kind"]})
+        out.append({"user": user, "decision": decision, "say": say, "kind": s["kind"],
+                    **({"state": s["state"]} if s.get("state") else {})})
     return out, ""
 
 
@@ -240,16 +340,49 @@ def main():
     ap.add_argument("--workers", type=int, default=16)
     ap.add_argument("--start", type=int, default=0, help="first seed (a new range gives new scripts)")
     ap.add_argument("--gaps", type=float, default=0.0, help="chance of a gap turn after each step (18 Dec gaps)")
+    ap.add_argument("--focus", action="store_true", help="messy follow-ups and picks from three suggestions (20 Dec)")
+    ap.add_argument("--out", default=str(OUT), help="output file (default data/brain/evenings.jsonl)")
+    ap.add_argument("--focus3", nargs="+", metavar="ROWS", help="one12g: gap-row files (data/brain) for the round-4 gaps; "
+                    "every evening also opens with a cold play it")
+    ap.add_argument("--focus2", nargs=3, metavar=("VERIFIED", "MOOD_FILE", "COLD_FILE"),
+                    help="one12f: verified gap rows, the file with mood_request rows, the cold_ambiguous rows (data/brain)")
     a = ap.parse_args()
-    global GAPS
-    GAPS = a.gaps
+    global GAPS, FOCUS
+    GAPS, FOCUS, out_path = a.gaps, a.focus, Path(a.out)
+    if a.focus3:
+        for name in a.focus3:
+            for line in open(REPO / "data" / "brain" / name):
+                r = json.loads(line)
+                d = json.loads(r["assistant"])
+                F3_ROWS.append({"text": r["utterance"], "action": d["action"], "app": d.get("app", ""),
+                                "level": d.get("level", 0), "query": d.get("query", ""),
+                                "history": [{"text": h["user"], **{k: h["decision"].get(k, "") for k in ("action", "app",
+                                            "level", "query")}} for h in r.get("history") or []]})
+        cfgp = tomllib.load(open(REPO / "data" / "personas.toml", "rb"))["persona"]
+        for p in cfgp.values():
+            for n in p["names"][:2]:
+                NAMES_OF[n.lower()] = p["names"]
+        print(f"focus3: {len(F3_ROWS)} rows", flush=True)
+    if a.focus2:
+        def rows(name, family=None):
+            for line in open(REPO / "data" / "brain" / name):
+                r = json.loads(line)
+                if family and r.get("family") != family:
+                    continue
+                d = json.loads(r["assistant"])
+                yield {"text": r["utterance"], "action": d["action"], "app": d.get("app", ""),
+                       "level": d.get("level", 0), "query": d.get("query", "")}
+        GAP_ROWS[:] = [r for r in rows(a.focus2[0]) if r["action"] != "chat"]
+        MOOD_ROWS[:] = [r["text"] for r in rows(a.focus2[1], "mood_request")]
+        COLD_ROWS[:] = list(rows(a.focus2[2], "cold_ambiguous"))
+        print(f"focus2: {len(GAP_ROWS)} gap rows, {len(MOOD_ROWS)} mood, {len(COLD_ROWS)} cold", flush=True)
     cfg = tomllib.load(open(REPO / "data" / "personas.toml", "rb"))
     personas = cfg["persona"]
     pids = list(personas)
     weights = [4 if i == 0 else 1 for i in range(len(pids))]  # the default persona answers most turns
     titles = [t for t in tomllib.load(open(REPO / "data" / "brain" / "vocab.toml", "rb"))["titles"] if t[:1].isupper()]
     can, cannot = command_pool()
-    done = {json.loads(l)["seed"] for l in open(OUT)} if OUT.exists() else set()
+    done = {json.loads(l)["seed"] for l in open(out_path)} if out_path.exists() else set()
     seeds = [s for s in range(a.start, a.start + a.n) if s not in done]
     print(f"{len(done)} done, {len(seeds)} to go; {len(can)} commands, {len(cannot)} cannot", flush=True)
     stats = {"ok": 0, "bad": 0}
@@ -266,7 +399,7 @@ def main():
             turns, why = None, f"error {e}"
         return seed, pid, turns, why
 
-    with ThreadPoolExecutor(a.workers) as pool, open(OUT, "a") as f:
+    with ThreadPoolExecutor(a.workers) as pool, open(out_path, "a") as f:
         for seed, pid, turns, why in pool.map(one, seeds):
             if turns:
                 stats["ok"] += 1

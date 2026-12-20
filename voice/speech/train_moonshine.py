@@ -32,6 +32,9 @@ def main():
     ap.add_argument("--resume", action="store_true", help="continue from the last checkpoint of this --out run")
     ap.add_argument("--holdout", default="", help="household recording to keep out of training, e.g. rec1")
     ap.add_argument("--household-weight", type=int, default=3)
+    ap.add_argument("--boost", default="", help="regex: rows whose text matches it are repeated (e.g. the names the "
+                                                "speech must not lose)")
+    ap.add_argument("--boost-weight", type=int, default=2)
     args = ap.parse_args()
 
     from transformers import (AutoProcessor, MoonshineForConditionalGeneration, Seq2SeqTrainer,
@@ -40,6 +43,11 @@ def main():
     rows = [json.loads(x) for x in open(DATA / "manifest.jsonl")]
     rows = [r for r in rows if r["text"].strip() and not (args.holdout and r.get("rec") == args.holdout)]
     rows += [r for r in rows if r["source"].startswith("household")] * (args.household_weight - 1)
+    if args.boost:
+        import re
+        hit = [r for r in rows if re.search(args.boost, r["text"], re.I)]
+        rows += hit * (args.boost_weight - 1)
+        print(f"boost: {len(hit)} rows matching {args.boost!r} x{args.boost_weight}", flush=True)
     random.Random(7).shuffle(rows)
     print(f"{len(rows)} training clips")
 

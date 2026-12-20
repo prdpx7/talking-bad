@@ -3,6 +3,7 @@
 1. Sync the edge server's turn log from the Pi (rsync) into data/turns.
 2. Keep real use (turns at least 4 s apart; test replays come every 1-2 s) and leave out test-set clips.
 3. Teacher label: Whisper large-v3-turbo with the persona and app names as prompt (7.6% WER on the real test set).
+   The user's own transcripts in data/speech/human-labels.jsonl replace Whisper's.
    Skip empty, non-Latin, noise and long labels. Cached in data/turns/teacher.json.
 4. New labelled turns go into data/speech/manifest.jsonl (source household-turn, weighted like household
    clips) with 2 augmented copies each.
@@ -73,6 +74,7 @@ def score(model_dir: str, set_name: str, only_real_turns: bool = False) -> dict:
         a, b = wer(r["text"], h)
         e, n, ex = e + a, n + b, ex + (a == 0)
         if "persona" in r:
+            mind.last = None  # each clip on its own: a sticky persona from the clip before cost ~12 of 70 (20 Dec)
             want = mind.default if r["persona"] == "default" else r["persona"]
             pok, pn = pok + (mind.pick_persona(h)[0] == want), pn + 1
     del m
@@ -102,7 +104,8 @@ def main():
 def run(a, report):
     # 1-2. sync and select
     subprocess.run(["rsync", "-a", "--exclude", "collect", f"{PI}:{PI_DIR}/turns/", f"{TURNS}/"], check=True)
-    test = {json.loads(x)["clip"] for x in open(REPO / "data" / "testset" / "real.jsonl")}
+    # every held-out set: real (gate), hinglish (gate) and live (tvbench); live leaked into training on 20 Dec
+    test = {json.loads(x)["clip"] for n in ("real", "hinglish", "live") for x in open(REPO / "data" / "testset" / f"{n}.jsonl")}
     turns = [t for t in real_turns() if f"data/turns/{t['clip']}" not in test
              and f"data/turns/old/{Path(t['clip']).name}" not in test]
     seen = {json.loads(x).get("turn") for x in open(DATA / "manifest.jsonl")} - {None}
@@ -123,6 +126,10 @@ def run(a, report):
             cache[t["clip"]] = teacher(w if w.ndim == 1 else w.mean(1))
         cache_path.write_text(json.dumps(cache, indent=0, ensure_ascii=False))
         del teacher
+    human = DATA / "human-labels.jsonl"  # the user's own transcripts beat Whisper's
+    for x in (open(human) if human.exists() else []):
+        r = json.loads(x)
+        cache[r["clip"]] = r["text"]
     # 4. into the manifest
     rng = random.Random(len(seen))
     added = 0

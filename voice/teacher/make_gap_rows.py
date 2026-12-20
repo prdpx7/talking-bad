@@ -81,6 +81,50 @@ FAMILIES = {
     "app_title": ("opens a named app AND plays a title in it (open Starfish and play <title>, Netflix pe <title> "
                   "chala, play <title> on Prime). action search with app = that app and query = the title only.",
                   {"search"}, False),
+    # Round 3 (20 Dec): one12e misses and spurious shortcuts.
+    "select_this": ("confirms what is highlighted on screen, in any app (ise kholo, isko open karo, ye wala kholo, "
+                    "open this one, select kar, ok dabao, haan yahi, enter). action select. Never open_app.",
+                    {"select"}, False),
+    "too_loud": ("says the sound is too loud or asks to lower it, often Hinglish, often without the word volume "
+                 "(bahut tez hai, awaaz kam kar, itna loud kyun hai, dheere karo, kaan phat gaye). action volume_down.",
+                 {"volume_down"}, False),
+    "close_this": ("annoyed, wants to leave what is on screen (ye kya bakwas hai band kar, hatao isko, ye nahi dekhna "
+                   "wapas jao, close this, get me out of here). action back. Never power_off.", {"back"}, False),
+    "web_hinglish": ("asks a fact question that needs the internet, in Hinglish or English, about films, stars, "
+                     "cricket, news (shah rukh ki agli movie kaunsi hai, kal ka match kisne jeeta, pushpa 2 ka box "
+                     "office kitna hua). action web_search, query = a short search query (at most 6 words). Never a "
+                     "d-pad move.", {"web_search"}, False),
+    "app_search": ("searches inside a named app, often for a short name or acronym (youtube pe TVF search kar, "
+                   "netflix pe money heist dhundo, search CID on YouTube, BB ki vines youtube pe). action search with "
+                   "that app and query = the name exactly as said.", {"search"}, False),
+    "play_something": ("asks to put on something good without naming a title. With an app named (netflix pe kuch "
+                       "accha lagao): open_app with that app. With no app (bhai kuch accha lagao, put something on): "
+                       "search with app YouTube and query trending.", {"open_app", "search"}, False),
+    "mood_request": ("says what kind of thing they feel like watching, no title (I want to watch a comedy movie, kuch "
+                     "horror dikhao, something light tonight, ek thriller chahiye). action chat: the assistant "
+                     "suggests one title. Never search a genre or an unrelated show.", {"chat"}, False),
+    "cold_ambiguous": ("a short line with nothing before it that could name a title: play it, chalao, forward, aage, "
+                       "next, agla, start it, ok go, or a short garbled fragment. play it / chalao / start it: play "
+                       "(resume what is on screen). next / agla: next. forward / aage alone: chat (ask how far). "
+                       "Garbled: chat. Never search, never invent a title.", {"play", "next", "chat"}, False),
+    # Round 4 (20 Dec, one12g): untrained gaps from the audit. {full_names} and {name_titles} come from the config.
+    "talk_to_full": ("half the rows: the user asks for or about one of the characters by FULL name ({full_names}): I "
+                     "want to talk to <full name>, is <full name> available, get me <full name>, <full name> se baat "
+                     "karni hai. action chat (that character answers; nothing opens). The other half: the user asks to "
+                     "play or watch a show whose title has a character's name ({name_titles}): play it, watch it, "
+                     "Netflix pe lagao. action search, query = the title.", {"chat", "search"}, False),
+    "seek_for": ("a jump said loosely, often after another jump: for 10 minutes, another 5 minutes, 2 minute aur, "
+                 "10 minute forward, thoda aur aage 30 second. action seek, level = seconds (negative = back). Never "
+                 "volume.", {"seek"}, True),
+    "brightness_by": ("raises or lowers brightness BY an amount (increase brightness by 10, brightness 20 aur badhao, "
+                      "thoda kam karo brightness 15 se). action brightness_up or brightness_down with level = the amount. "
+                      "Never brightness_set unless the user says set or to.", {"brightness_up", "brightness_down"}, False),
+    "previous_episode": ("asks for the previous episode (pichle episode pe jao, pichla episode lagao, go to the last "
+                         "episode, previous episode chala). action previous. Never back or a d-pad move.",
+                         {"previous"}, False),
+    "capability": ("asks whether the assistant can do something it cannot (can you search on Google, can you call my "
+                   "mom, can you order pizza, kya tum WhatsApp bhej sakte ho, can you browse the internet). action "
+                   "chat. Never search.", {"chat"}, False),
 }
 
 PROMPT = """You write training data for a TV voice assistant in an Indian home. The user speaks English, Hindi or
@@ -210,7 +254,14 @@ def main():
     actions = ", ".join(sorted(ACTIONS))
     test = test_texts()
     jobs = []
+    full_names = sorted({p["prompt"].split(":")[0].strip() for p in personas.values() if " " in p["prompt"].split(":")[0].strip()}
+                        | {n.title() for p in personas.values() for n in p["names"] if " " in n and not n.startswith(("mr ", "mister "))})
+    name_words = {n.split()[0] for p in personas.values() for n in p["names"]}
+    vocab = tomllib.load(open(DATA / "vocab.toml", "rb")).get("titles", [])
+    name_titles = sorted({t for t in vocab if any(w in t.lower().split() for w in name_words)})
     for fam, (what, allowed, hist) in FAMILIES.items():
+        what = what.replace("{full_names}", ", ".join(full_names) or "a character's first and last name") \
+                   .replace("{name_titles}", ", ".join(name_titles) or "a show named after a character")
         if a.families and fam not in a.families.split(","):
             continue
         boost = 3 if fam == "filler" else 1  # the teacher keeps few fillers (it drifts to commands)
