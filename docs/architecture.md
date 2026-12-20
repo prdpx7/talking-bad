@@ -50,6 +50,11 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 - Audio is streamed while the user speaks (chunked HTTP). The reply streams back as NDJSON
   (`docs/specs/app-actions.md`): actions and the first sentence first, then each further
   sentence, played as it arrives.
+- Name, icon and banner can be replaced by local branding (`data/branding/<app>/res`, not tracked), which
+  `android/build.sh` copies over `res`. Google TV's round app tiles need an adaptive icon (background and
+  foreground layers); without one the launcher draws a text tile from the app name. The launcher keeps a
+  tile's name and icon until `versionCode` changes, so raise it when they change (20 Dec: the tile showed
+  the old name through reinstalls and a TV restart at versionCode 0).
 - The app runs the actions itself (`Actions.java`), with no adb:
 
 | Action | How |
