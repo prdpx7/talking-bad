@@ -150,8 +150,15 @@ A turn:
    `indian-titles.json`). A question that names someone from the characters' lives (`lore_people` in `personas.toml`) goes to
    chat, not web search. A sentence ends at "!", "?" or a single period, never at an ellipsis.
 7. Actions: `brain.plan_actions` turns the decision into app actions. A search with no app
-   named becomes `find_title` (priority `prefer_apps`, default Netflix, Prime Video,
-   JioHotstar); clips, songs, trailers and news go to a YouTube search; a named app opens the
+   named first asks the title lookup (`where.offer`): a service the user pays for
+   (`subscriptions` in `personas.toml`, default `prefer_apps`) or free YouTube opens the title page
+   directly; a title only on another installed service gets a question in the character's words
+   (`need_sub` lines: "it's on Sony LIV, but you don't have that subscription. Open it anyway?"),
+   and a plain yes or no in the next 60 s (`commands.answer`) opens it or leaves it (`sub_declined`),
+   without the model; a service not on the TV is named (`not_here`). The model's history records
+   that it asked. Suggested titles are looked up in the background so "play it" finds them cached.
+   A title the lookup does not know becomes `find_title` (priority `prefer_apps`, default Netflix,
+   Prime Video, JioHotstar); clips, songs, trailers and news go to a YouTube search; a named app opens the
    title's page from the title lookup (`where.py`), or, for an app with a title intent, hands it the
    title (Starfish plays it, Jellyfin shows its search). A query that is a request, not a title
    ("play a movie", or a misheard command), is never searched: Google TV's search belongs to

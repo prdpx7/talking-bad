@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from commands import parse  # noqa: E402
+from commands import answer, parse  # noqa: E402
 
 APPS = {"Netflix": ["netflix"], "YouTube": ["youtube"]}
 TO_MODEL = ["play the one you suggested", "play what you recommended", "play the second one", "teesri wali chala do",
@@ -31,6 +31,14 @@ SEARCH = {"play Superbad": ("", "superbad"), "play Superbad on Netflix": ("Netfl
           "play one piece": ("", "one piece"), "play your name": ("", "your name"), "play the last of us": ("", "the last of us")}
 
 
+# replies to "it's on Sony LIV, which needs a subscription: open it anyway?" (20 Dec)
+ANSWER = {"yes": "yes", "Yeah, go ahead.": "yes", "haan kar do": "yes", "ok": "yes", "sure": "yes",
+          "Okay, open it.": "yes", "play it": "yes", "haan bhai": "yes", "go for it": "yes",
+          "no": "no", "nah": "no", "nahi rehne do": "no", "No thanks.": "no", "leave it": "no", "never mind": "no",
+          "yes but play something else": "", "no play inception": "", "play inception": "", "what": "",
+          "suggest something else": ""}
+
+
 def main() -> int:
     failed = [(t, parse(t, APPS), "None") for t in TO_MODEL if parse(t, APPS) is not None]
     for t, (app, q) in SEARCH.items():
@@ -41,9 +49,12 @@ def main() -> int:
         d = parse(t, APPS)
         if not d or (d["action"], d["level"]) != (a, level):
             failed.append((t, d, f"{a} {level}"))
+    for t, want in ANSWER.items():
+        if answer(t) != want:
+            failed.append((t, answer(t), want))
     for t, got, want in failed:
         print(f"FAIL {t!r}: got {got}, want {want}")
-    total = len(TO_MODEL) + len(SEARCH) + len(ACTION)
+    total = len(TO_MODEL) + len(SEARCH) + len(ACTION) + len(ANSWER)
     print(f"{total - len(failed)}/{total} passed")
     return 1 if failed else 0
 

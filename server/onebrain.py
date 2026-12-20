@@ -228,6 +228,13 @@ class OneBrain:
         h += [{"role": "user", "content": user(text, state)}, {"role": "assistant", "content": answer(decision, say)}]
         self.last[pid] = time.time()
 
+    def amend(self, pid: str, decision: dict, say: str) -> None:
+        """Replace the last recorded answer with what the server really did (a parsed "play X" whose title is
+        only on a service the user does not pay for: the server asked instead of playing it)."""
+        h = self.history.get(pid) or []
+        if h and h[-1]["role"] == "assistant":
+            h[-1] = {"role": "assistant", "content": answer(decision, say)}
+
     def turn(self, pid: str, text: str, state: dict):
         """Yields the decision (a dict) as soon as its line is complete, then up to MAX_SENTENCES spoken sentences
         (str). Reads the whole reply so the history holds the model's exact text."""

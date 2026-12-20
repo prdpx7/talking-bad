@@ -47,6 +47,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import brain
 import chat
+import commands
 import onebrain
 import piper_speak
 import where
@@ -120,6 +121,11 @@ def follow_up_rule(t: str) -> str:
 
 
 DROPPED_G = re.compile(r"\b([A-Za-z]{2,})in'(?![A-Za-z])")  # "vibin'", "talkin'" -> "vibing", "talking"
+OFFER_TTL_S = 60  # "yes" to "it's on Sony LIV, which you don't pay for: open it anyway?" counts for this long
+# Fallback lines when a persona has none of its own (personas.toml: need_sub, not_here, sub_declined)
+NEED_SUB = ["It's on {app}, but you don't have that subscription. Open it anyway?"]
+NOT_HERE = ["{query} is only on {app}, and that app isn't on this TV."]
+SUB_DECLINED = ["Okay, leaving it."]
 PICK_TTL_S = 600  # "play it" after a suggestion means the suggested title for this long
 
 
@@ -314,6 +320,11 @@ class ModelIds:
             return "?"
 
 
+def persona_line(persona: dict, key: str, default: list[str]) -> str:
+    import random
+    return random.choice(persona.get("lines", {}).get(key) or default)
+
+
 def random_line(persona: dict, key: str) -> str:
     import random
     return random.choice(persona.get("lines", {}).get(key) or ["Sorry, I can't do that yet."])
@@ -343,6 +354,7 @@ def main():
         return {"action": "none", "app": "", "level": 0, "query": "", "say": random_line(persona, "none")}
     mind = brain.Brain(cfg, LLM_URL)
     last_pick: list = []  # [time, title] of the last suggested title
+    sub_offer: list = []  # [time, where.offer()] while "open it anyway?" waits for a yes or no
     collect: dict = {"id": None, "until": 0.0, "last": None}  # armed test-set prompt
 
     def follow_up(text: str) -> tuple[str, str]:
@@ -613,7 +625,25 @@ def main():
                 ctx.update(follow_up=rule, brain_in=text)
             elif text and text != heard:
                 ctx["brain_in"] = text  # the persona's name taken off
-            if silence or brain.is_noise(heard):
+            offered = None  # the answer to "open it anyway?": (decision, actions), decided here, not by the model
+            if sub_offer and not silence:
+                o, fresh = sub_offer[1], time.time() - sub_offer[0] < OFFER_TTL_S
+                said = commands.answer(text or heard) if fresh else ""
+                if said == "yes" and apps.get(o["app"]):
+                    offered = ({"action": "search", "app": o["app"], "query": o["title"], "level": 0,
+                                "say": random_line(persona, "open_app").format(app=o["app"], level=0, query="")},
+                               [{"type": "open_url", "package": apps[o["app"]], "url": o["url"]}])
+                elif said == "no":
+                    offered = ({"action": "chat", "app": "", "query": "", "level": 0,
+                                "say": persona_line(persona, "sub_declined", SUB_DECLINED)}, [])
+                sub_offer.clear()
+                if offered:
+                    ctx["offer"] = f'{o["title"]} on {o["app"]}: {said}'
+                    if one:
+                        one.note(pid, text or heard, state, offered[0], offered[0]["say"])
+            if offered:
+                d = dict(offered[0])
+            elif silence or brain.is_noise(heard):
                 d = nothing_heard(persona)
             else:
                 try:
@@ -637,7 +667,9 @@ def main():
                 if guessed and guessed.lower() in (d.get("say") or "").lower():  # the line named the guessed app
                     d["say"] = random_line(persona, "search").format(app="YouTube", level=0, query=d.get("query") or "")
             actions = brain.plan_actions(d, apps)
-            if d["action"] == "search" and d.get("query") and re.search(r"\btrailers?\b", spoken) \
+            if offered:
+                d, actions = dict(offered[0]), offered[1]
+            elif d["action"] == "search" and d.get("query") and re.search(r"\btrailers?\b", spoken) \
                     and "YouTube" in apps:  # trailers live on YouTube, not in the streaming apps
                 q = re.sub(r"\s*\btrailers?\b", "", d["query"], flags=re.I).strip()
                 d["app"], d["query"] = "YouTube", f"{q or d['query']} trailer"
@@ -651,8 +683,26 @@ def main():
             elif d["action"] == "search" and d.get("query") and not named and not CLIPS.search(spoken) \
                     and not CLIPS.search(d["query"]):  # a title: Google TV's own search finds who has it (TV app)
                 prefer = [a for a in cfg.get("prefer_apps", PREFER_APPS) if a in apps]
-                actions = [{"type": "find_title", "query": d["query"], "prefer": prefer,
-                            "fallback": brain.plan_actions({**d, "app": "YouTube"}, apps)}]
+                mine = cfg.get("subscriptions") or cfg.get("prefer_apps", PREFER_APPS)  # services the user pays for
+                got = where.offer(d["query"], list(apps), mine, state["screen"])
+                if got and got["have"]:  # the catalogue's link opens the title page in that app directly
+                    d["app"], d["query"] = got["app"], got["title"]
+                    actions = [{"type": "open_url", "package": apps[got["app"]], "url": got["url"]}]
+                elif got:  # only on a service the user does not pay for: say so and ask, never open YouTube instead
+                    key, lines = ("need_sub", NEED_SUB) if got["installed"] else ("not_here", NOT_HERE)
+                    say = persona_line(persona, key, lines).format(app=got["app"], query=got["title"], level=0)
+                    sub_offer[:] = [time.time(), got] if got["installed"] else []
+                    d.update(action="chat", app=got["app"], query=got["title"], say=say, chat_model=False)
+                    gen = d.pop("_more", None)
+                    actions = []
+                    if one and hasattr(gen, "close"):  # the model's turn: stop its "Playing it now" and record
+                        gen.close()                    # that it asked instead (closed, it writes no history)
+                        one.note(pid, text or heard, state, {"action": "chat"}, say)
+                    elif one:  # the fast parser's turn, already recorded as a search
+                        one.amend(pid, {"action": "chat"}, say)
+                else:  # the catalogue does not know it: Google TV's own search finds who has it (TV app)
+                    actions = [{"type": "find_title", "query": d["query"], "prefer": prefer,
+                                "fallback": brain.plan_actions({**d, "app": "YouTube"}, apps)}]
             elif d["action"] == "search" and d.get("query") and (
                     d.get("app") not in ("YouTube", "YouTube Music", *brain.TITLE_INTENTS) or not named):
                 hit = where.find(d["query"], list(apps), named, state["screen"])  # the title page, no search hop
@@ -671,8 +721,10 @@ def main():
             pick = re.search(r"[Ss]ay play ([^.?!,]+)", d.get("say") or "") if d["action"] == "chat" else None
             if pick and pick.group(1).strip().lower() not in ("it", "that", "this"):
                 last_pick[:] = [time.time(), pick.group(1).strip()]
+                where.prefetch(last_pick[1].strip('"'))
             elif d["action"] == "chat" and re.search(r"\b(?:[Hh]ow about|[Tt]ry)\s+([A-Z0-9][^,.?!]+)", d.get("say") or ""):
                 last_pick[:] = [time.time(), re.search(r"\b(?:[Hh]ow about|[Tt]ry)\s+([A-Z0-9][^,.?!]+)", d["say"]).group(1).strip()]
+                where.prefetch(last_pick[1].strip('"'))
             if d["action"] == "search" and not voices.cached(pid, d["say"]) and not voices.paths.get(pid) \
                     and persona.get("search_cached"):
                 import random

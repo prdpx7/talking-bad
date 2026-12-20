@@ -81,8 +81,8 @@ def lookup(q: str, timeout: float = 2.5) -> list[dict]:
     return r
 
 
-def find(q: str, installed: list[str], named: str = "", screen: str = "") -> dict | None:
-    """{"app", "url", "title"} for the best match, or None (then the caller searches as before)."""
+def _best(q: str) -> dict | None:
+    """The catalogue entry that is the title the user said and that streams somewhere, or None."""
     try:
         results = lookup(q)
     except Exception:  # noqa: BLE001 - offline or the API changed: fall back to app search
@@ -96,7 +96,13 @@ def find(q: str, installed: list[str], named: str = "", screen: str = "") -> dic
             s = max(s, 0.9)  # "scam 1992" -> "scam 1992 the harshad mehta story"
         if r["links"] and s > score:
             best, score = r, s
-    if not best or score < 0.75:  # not the title the user said
+    return best if best and score >= 0.75 else None  # else not the title the user said
+
+
+def find(q: str, installed: list[str], named: str = "", screen: str = "") -> dict | None:
+    """{"app", "url", "title"} for the best match, or None (then the caller searches as before)."""
+    best = _best(q)
+    if not best:
         return None
     have = [a for a in best["links"] if a in installed]
     if named:
@@ -107,3 +113,29 @@ def find(q: str, installed: list[str], named: str = "", screen: str = "") -> dic
         return None
     app = min(have, key=lambda a: PREFER.index(a) if a in PREFER else 99)
     return {"app": app, "url": best["links"][app], "title": best["title"]}
+
+
+def offer(q: str, installed: list[str], mine: list[str], screen: str = "") -> dict | None:
+    """Where to play a title when no app was named (20 Dec: "The Social Network" is only on Sony LIV, which the
+    user does not pay for, and Google TV's search gave up and opened YouTube).
+    {"app", "url", "title", "have": True} when a service in `mine` (paid for, best first) or free YouTube has it;
+    "have": False when only other services do, with "installed" saying whether that app is on the TV;
+    None when the catalogue does not know the title (then Google TV's search, as before)."""
+    best = _best(q)
+    if not best:
+        return None
+    links = best["links"]
+    ok = [a for a in links if a in installed and (a in mine or a == "YouTube")]
+    if ok:
+        app = screen if screen in ok else min(ok, key=lambda a: mine.index(a) if a in mine else 99)
+        return {"app": app, "url": links[app], "title": best["title"], "have": True}
+    rank = sorted(links, key=lambda a: (a not in installed, PREFER.index(a) if a in PREFER else 99))
+    if not rank:
+        return None
+    app = rank[0]
+    return {"app": app, "url": links[app], "title": best["title"], "have": False, "installed": app in installed}
+
+
+def prefetch(q: str) -> None:
+    """Look a suggested title up in the background, so "play it" finds it cached."""
+    threading.Thread(target=lambda: _best(q), daemon=True).start()

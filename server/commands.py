@@ -213,3 +213,20 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
                 r"timer|mode|subtitles?|brightness|roshni|volume|awaaz)\b", title):
             return d("search", app=app, query=title)
     return None
+
+
+# The answer to "it's on <service>, which needs a subscription: open it anyway?" (20 Dec). Whole-utterance only:
+# "yes but play something else" is a new request, so the offer lapses and the turn goes on as usual.
+YES = re.compile(r"(?:(?:yes|yeah|yep|yup|ya|haan|han|ha|haa|ji|ji haan|sure|ok|okay|alright|theek hai|thik hai|fine)"
+                 r"(?: (?:please|sure|go ahead|do it|open it|bro|man|dude|yaar|bhai|kar do|karo|chalo))*"
+                 r"|go ahead|do it|go for it|why not|open it|open it anyway|play it|play it anyway|chalo|kar do|"
+                 r"khol do|kholo|chala do|chalao|haan kar do|haan khol do|haan chalao|yes open it|yes play it)")
+NO = re.compile(r"(?:no|nah|nope|nahi|nahin|na|nai|no thanks|no thank you|leave it|rehne do|chhodo|chodo|skip it|"
+                r"forget it|never mind|nevermind|don't|dont|mat karo|nahi rehne do|no leave it|nah leave it)"
+                r"(?: (?:bro|man|dude|yaar|bhai))?")
+
+
+def answer(text: str) -> str:
+    """"yes", "no", or "" (not an answer) for a reply to an offer."""
+    t = norm(text)
+    return "yes" if YES.fullmatch(t) else "no" if NO.fullmatch(t) else ""
