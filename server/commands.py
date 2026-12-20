@@ -56,8 +56,8 @@ NEGATION = re.compile(r"\b(?:not|don'?t|do not|dont|never|mat|nahi|nahin|nai|ban
 UNIT = {"second": 1, "seconds": 1, "sec": 1, "secs": 1, "s": 1, "minute": 60, "minutes": 60, "min": 60, "mins": 60,
         "minat": 60, "hour": 3600, "hours": 3600, "hr": 3600, "hrs": 3600, "ghanta": 3600, "ghante": 3600}
 DURATION = r"((?:(?:\d{1,3}|\w+) (?:hours?|hrs?|ghant[ae]|minutes?|mins?|minat|seconds?|secs?|s)\s*(?:and\s*)?)+)"
-FWD = r"(?:skip ahead|skip forward|fast forward|jump ahead|go ahead|move ahead|aage karo|aage badhao|forward|skip|aage|ahead|badhao)"
-BACK = r"(?:back|go back|rewind|peeche|piche|pichhe|jump back|move back|peeche karo|wapas)"
+FWD = r"(?:skip ahead|skip forward|seek forward|seek ahead|fast forward|jump ahead|go ahead|move ahead|aage karo|aage badhao|forward|skip|seek|aage|ahead|badhao)"
+BACK = r"(?:back|go back|seek back|rewind|peeche|piche|pichhe|jump back|move back|peeche karo|wapas)"
 THEN_PLAY = r"(?:\s+(?:and|then|aur|phir)\s+(?:then\s+)?(?:play|resume|chalao|chala do|play karo))"
 
 
@@ -96,6 +96,13 @@ def seek(t: str) -> tuple[str, int, bool] | None:
     return None
 
 
+# "play the one you suggested", "the second one", "what you recommended", "wahi wala": the title is something said
+# earlier, which only the model knows (20 Dec: the parser searched for "the one you suggested").
+REFERS_BACK = re.compile(r"\b(?:you|u)\b.*\b(?:suggest|recommend|mention|said|told)\w*|\b(?:suggest|recommend)\w*\b|"
+                         r"\b(?:first|second|third|last|other|previous|pehl[aie]|dusr[aie]|teesr[aie]|aakhri)\s+"
+                         r"(?:one|wala|wali|wale|movie|show|title)\b|\bthe one\b|\b(?:wahi|woh|vo)\b")
+
+
 def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset()) -> dict | None:
     """text: what was heard, persona name already removed. apps: label -> spoken names (lowercase).
     titles: known titles as key(title); "TITLE lagao" is taken only for these ("ac lagao" is not a title).
@@ -113,12 +120,17 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
     if re.fullmatch(rf"(?:{v}\s+(?:down|kam|kam kar|kam karo|kam kardo|kam kar do|ghatao|ghata do|decrease|reduce|dheere)|"
                     rf"(?:decrease|reduce|lower)(?: the)? {v}|turn (?:it|the {v}) down|{v} kam){DO}", t):
         return d("volume_down")
+    # "bahut tez hai", "too loud": the whole sentence only ("bahut tez baarish ho rahi hai" is weather, not volume)
+    if re.fullmatch(rf"(?:{v} |it'?s |it is |this is )?(?:bahut|bohot|bahot|boht|bohat|too|way too|so) (?:tez|loud)"
+                    rf"(?: (?:hai|he|h|ho gaya|ho gayi|ho gai))?", t):
+        return d("volume_down")
     m = re.fullmatch(rf"(?:set )?{v}(?: to)? (\d{{1,3}}|\w+)(?: (?:pe|par|par|percent))?(?: (?:karo|kar|kar do|kardo|rakho|rakh|set karo))?", t)
     if m and number(m.group(1)) is not None and 0 <= number(m.group(1)) <= 100:
         return d("volume_set", level=number(m.group(1)))
     if re.fullmatch(r"(?:mute|chup)(?: (?:karo|kar|kar do|ho jao|raho))?|mute the tv", t):
         return d("mute")
-    if re.fullmatch(r"unmute(?: (?:karo|kar|kar do))?", t):
+    if re.fullmatch(rf"unmute(?: (?:karo|kar|kar do))?|{v} wapas(?: (?:la|lao|laao|le aao|karo|kar do|do))?|"
+                    rf"(?:bring (?:the |back the )?)?(?:sound|volume|audio) back(?: on)?", t):
         return d("unmute")
 
     # picture
@@ -142,7 +154,8 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
             if n is None or not 1 <= n <= 20:
                 return None
             return d(action, level=n)
-    if re.fullmatch(r"(?:click|select|ok|enter)(?: (?:karo|kar|kar do|isko|it|this))*|(?:ok )?dabao|ok press karo|isko chala(?:o| do)?", t):
+    if re.fullmatch(r"(?:click|select|ok|enter)(?: (?:karo|kar|kar do|isko|it|this))*|(?:ok )?dabao|ok press karo|isko chala(?:o| do)?|"
+                    r"(?:ise|isse|isey|isko|isku|ye|yeh) (?:kholo|khol do|kholdo|khol|open karo|open kar do|open kar)", t):
         return d("select", level=1)
 
     # playback: seek ("skip 10 minutes", "30 second peeche", "go to 1 hour 5 minutes", "start from the beginning")
@@ -152,9 +165,12 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
     if re.fullmatch(r"(?:play |put on |put |start |go to |chalao |lagao )?(?:the )?(?:next|agla|agli) (?:episode|ep|part|song|track|video)"
                     r"(?: (?:chalao|lagao|play karo|karo|please))?|skip (?:this )?(?:episode|song|track)|next(?: one)?", t):
         return d("next")
-    if re.fullmatch(r"(?:play |go to )?(?:the )?(?:previous|pichla|pichli|last) (?:episode|ep|part|song|track|video)"
-                    r"(?: (?:chalao|lagao|play karo|karo|please))?", t):
+    if re.fullmatch(r"(?:play |go to )?(?:the )?(?:previous|pichla|pichli|pichle|last) (?:episode|ep|part|song|track|video)"
+                    r"(?: (?:chalao|lagao|play karo|karo|please|pe jao|par jao|pe chalo|par chalo))?", t):
         return d("previous")
+    # bare "forward" / "fast forward": one remote-style skip of 10 s (with a duration it is caught by seek() above)
+    if re.fullmatch(r"(?:fast )?forward(?: (?:karo|kar|kar do|it))?", t):
+        return d("seek", level=10)
     if re.fullmatch(r"stop(?: (?:playing|the video|the movie|karo|kar do))?|band karo video", t):
         return d("stop")
     if re.fullmatch(r"skip (?:the )?(?:intro|recap|credits|opening)(?: (?:karo|please))?|intro skip karo", t):
@@ -191,7 +207,8 @@ def parse(text: str, apps: dict[str, list[str]], titles: set[str] = frozenset())
         title = m.group(1).strip()
         title = re.sub(rf"^(?:{PLAY_VERB}) |^(?:the )?(?:movie|show|series|film) ", "", title).strip()
         words = title.split()
-        if words and not all(w in GENERIC for w in words) and len(words) <= 7 and not re.search(
+        if words and not all(w in GENERIC for w in words) and len(words) <= 7 and not REFERS_BACK.search(title) \
+                and not re.search(
                 r"\b(?:trailer|songs?|gaane?|music|highlights|news|live|cartoons?|not|nahi|mat|ac|fan|pankha|lights?|"
                 r"timer|mode|subtitles?|brightness|roshni|volume|awaaz)\b", title):
             return d("search", app=app, query=title)

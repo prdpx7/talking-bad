@@ -61,6 +61,8 @@ TEST_HOOKS = os.environ.get("TEST_HOOKS") == "1"
 # Words that really ask to switch the TV off; anything else ("f*** off", "shut up") never powers it down.
 POWER_OFF = re.compile(r"\b(?:tv|television|screen)\b.*\b(?:off|band|bandh|bund)\b|\b(?:turn|switch|power|shut) "
                        r"(?:it |the tv |everything )?(?:off|down)\b|\bso ja(?:o)?\b|\bsleep\b|\bband kar(?:o|do| do)? tv\b")
+# STATEFUL_RULES=0 (test stacks): no follow-up rule, lore redirect or title swaps, so a model is judged on its own.
+STATEFUL_RULES = os.environ.get("STATEFUL_RULES", "1") == "1"
 ONEBRAIN_URL = os.environ.get("ONEBRAIN_URL", "")  # one fine-tuned model: action + reply (onebrain.py)
 QUOTED = re.compile(r"[\"“]([A-Z0-9][^\"”]{1,40})[\"”]")
 
@@ -73,7 +75,7 @@ NOT_READY = {"power_off", "request_movie",
 
 # Searches that stay on YouTube: clips, music, news, not a movie or show to watch in a streaming app.
 CLIPS = re.compile(r"\b(?:trailers?|songs?|gaane?|music|videos?|clips?|highlights|news|live|cartoons?|podcasts?|lofi|"
-                   r"stand ?up|comedy|scenes?|reviews?|interviews?|tutorials?|recipes?)\b", re.I)
+                   r"stand ?up|comedy|scenes?|reviews?|interviews?|tutorials?|recipes?|trending)\b", re.I)
 # A query that is a request, not a title ("play a movie", "pitch and play a movie": a misheard command). Google TV's
 # search is Google's assistant: given a sentence it answers aloud, so these never reach it.
 NOT_A_TITLE = re.compile(r"^(?:.*\b(?:play|watch|search|open|put on|chalao|lagao|dekhna)\b)?\s*(?:(?:a|an|the|some|any|me|"
@@ -90,10 +92,33 @@ _AFFIRM = r"(?:ok(?:ay)?|yes|yeah|haan|sure|chalo)"  # alone, right after a sugg
 _FILL = r"(?:(?:so|then|alright|all right|fine|cool|great|nice|accha|theek hai|oye|arre|dude|bro|bhai|yo|" + _AFFIRM[3:-1] + r")\W+)*"
 _VERB = r"(?:play|chalao|lagao|laga do|chala do|start|put on)"
 _OBJ = (r"(?:it|that|this|that one|this one|wahi|woh|vo|"
-        r"(?:the |your |that )?(?:movie |show |film |one )?(?:you |u )?(?:just )?(?:recommend\w*|suggest\w*))")
+        r"(?:the |your |that )?(?:movie |show |film |one )?(?:(?:which |that )?(?:you |u ))?(?:just )?"
+        r"(?:recommend\w*|suggest\w*|mention\w*))")
 # "alright then, play it", "play your recommendation", "haan chalao", "yes". A filler alone ("so") is not one.
 PLAY_IT = re.compile(rf"^{_FILL}(?:{_AFFIRM}|(?:{_VERB}\W*)+(?:{_OBJ})?|{_OBJ})\W*(?:then|now|please|karo|kar do|do)?\W*$",
                      re.I)
+# A short lead-in before "play it" ("I'm saying alright then, play it"; "alright then" misheard as "Ollie ithun",
+# 19 Dec). Only with a play word and an object, so a lone "yes" after other words stays a normal turn.
+PLAY_IT_TAIL = re.compile(rf"^(?:[\w']+\W+){{1,4}}?({_FILL}(?:{_VERB}\W*)+(?:{_OBJ}))\W*(?:then|now|please)?\W*$", re.I)
+# "the movie which you recommended" misheard as "The Movie Vichyra Commanded" (19 Dec): a play word and a
+# garbled "recommended" in a short sentence.
+PLAY_RECOMMENDED = re.compile(r"^(?:\W*[\w']+){0,3}?\W*\b(?:play|chalao|lagao)\b.*\b\w*(?:c[oa]mm?[ae]nd(?:ed|ation)|"
+                              r"sugg?est(?:ed|ion)|recomm?end\w*)\W*$", re.I)
+NOT_PLAY = re.compile(r"\b(?:no|not|don'?t|do not|never|stop|nahi|nahin|mat|why|how|who|can'?t|cannot|didn'?t|"
+                      r"won'?t|except|else|instead|than|trailer|friend|off|pause)\b|n't\b", re.I)  # "I can't play it"
+
+
+ORDINAL = re.compile(r"\b(?:first|second|third|last|other|another|pehl[aie]|dusr[aie]|teesr[aie]|aakhri)\b", re.I)
+
+
+def follow_up_rule(t: str) -> str:
+    """Which "play the suggestion" rule the sentence matches: play_it, lead_in, recommended, or ""."""
+    t = t.strip(" .!?")[:120]  # the loose patterns backtrack badly on one very long token (review, 20 Dec)
+    loose = len(t.split()) <= 10 and not NOT_PLAY.search(t) and not ORDINAL.search(t)  # "the second one": the model
+    return "play_it" if PLAY_IT.fullmatch(t) else "lead_in" if loose and PLAY_IT_TAIL.fullmatch(t) \
+        else "recommended" if loose and PLAY_RECOMMENDED.fullmatch(t) else ""
+
+
 DROPPED_G = re.compile(r"\b([A-Za-z]{2,})in'(?![A-Za-z])")  # "vibin'", "talkin'" -> "vibing", "talking"
 PICK_TTL_S = 600  # "play it" after a suggestion means the suggested title for this long
 
@@ -320,13 +345,30 @@ def main():
     last_pick: list = []  # [time, title] of the last suggested title
     collect: dict = {"id": None, "until": 0.0, "last": None}  # armed test-set prompt
 
-    def follow_up(text: str) -> str:
-        """"play it" (or "yes", "haan chalao") soon after a suggestion means the suggested title."""
+    def follow_up(text: str) -> tuple[str, str]:
+        """"play it" (or "yes", "haan chalao") soon after a suggestion means the suggested title.
+        Returns the text for the brain and which rule matched ("" when none)."""
         t = text.strip(" .!?")
-        if last_pick and t and time.time() - last_pick[0] < PICK_TTL_S and PLAY_IT.fullmatch(t):
-            log.info("follow-up %r -> play %s", text, last_pick[1])
-            return "play " + last_pick[1]
-        return text
+        if not (STATEFUL_RULES and last_pick and t and time.time() - last_pick[0] < PICK_TTL_S):
+            return text, ""
+        rule = follow_up_rule(t)
+        if not rule:
+            return text, ""
+        log.info("follow-up (%s) %r -> play %s", rule, text, last_pick[1])
+        return "play " + last_pick[1], rule
+
+    def context(pid: str) -> dict:
+        """What the brain knew before this turn: the last suggestion and the recap in its prompt."""
+        if one:  # the one-model brain sees its own history, not the brain's recap
+            h = one.history.get(pid, [])[-6:]
+            c: dict = {"recap": [f"{m['role']} | {m['content'][:120]}".replace("\n", " / ") for m in h]}
+        else:
+            tl = mind.timeline if mind.timeline and time.time() - mind.timeline[-1][0] <= brain.FORGET_AFTER_S else []
+            c = {"recap": [f"{who} | {said} | {d.get('action', '')}" + (f" '{d['query']}'" if d.get("query") else "")
+                           for _, who, said, d in tl[-mind.recap_turns:]]}
+        if last_pick:
+            c["last_pick"], c["pick_age_s"] = last_pick[1], round(time.time() - last_pick[0])
+        return c
 
     mind.no_rules = True                 # the fine-tuned brain does better without the rule shortcuts
     mind.compact = os.environ.get("COMPACT", "1") == "1"   # compact fine-tunes (lfm350c): short prompt and answer
@@ -346,7 +388,7 @@ def main():
     def english_titles(s: str, text: str) -> str:
         """Hindi titles sound bad in the English voices (user, 19 Dec): an Indian title the user did not ask
         for becomes one of the config's picks (English titles)."""
-        if not indian or ASKED_INDIAN.search(text):
+        if not STATEFUL_RULES or not indian or ASKED_INDIAN.search(text):
             return s
         for t in chat.TITLE.findall(s):
             if t.lower() in indian and cfg.get("picks"):
@@ -373,11 +415,17 @@ def main():
         import threading
         threading.Thread(target=one.warm, daemon=True).start()
 
+    def recent_action(pid: str) -> str:
+        """The persona's last action if it was within brain.FORGET_AFTER_S ("30 more" after a volume step)."""
+        a, t = one.last_action.get(pid, ("", 0.0))
+        return a if time.time() - t <= brain.FORGET_AFTER_S else ""
+
     def one_decide(pid: str, text: str, apps: list[str], state: dict) -> dict:
         """Fast parser first, else the one model. Further sentences go in `_more`."""
         fast = mind.decide_fast(pid, text, apps)
         if fast:
             one.note(pid, text, state, fast, fast["say"])
+            one.last_action[pid] = (fast["action"], time.time())
             return fast
         gen = one.turn(pid, text, state)
         d = next(gen, {"action": "chat"})
@@ -385,13 +433,18 @@ def main():
         gated = d["action"] == "power_off" and not POWER_OFF.search(text.lower())
         if gated:
             log.info("power_off without an off word in %r: chat instead", text)  # never switch the TV off by mistake
-            d = {"action": "chat", "app": "", "level": 0, "query": "", "gated": "power_off"}
+            d = {"action": "chat", "app": "", "level": 0, "query": "", "gated": "power_off", "raw": d.get("raw", "")}
+        elif brain.not_meant(d["action"], text, recent_action(pid)):
+            log.info("%s for %r: ask again instead", d["action"], text)  # same check as the brain path
+            gated = True
+            d = {"action": "chat", "app": "", "level": 0, "query": "", "gated": d["action"], "raw": d.get("raw", "")}
         d["chat_model"] = d["action"] == "chat"  # chat: track suggestions
         d["say"] = next(gen, "") or random_line(mind.personas[pid], "unknown")
-        if gated:  # the model's line was about switching off: say hello instead; still read the reply to its
-            import threading  # end, in the background, so the conversation history stays exact
-            threading.Thread(target=lambda g=gen: [None for _ in g], daemon=True).start()
-            d["say"], gen = random_line(mind.personas[pid], "hello"), iter(())
+        if gated:  # the model's line was about the blocked action: stop reading it, say something safe, and record
+            gen.close()  # what really happened, so the model does not think it pressed the key (review, 20 Dec)
+            d["say"], gen = random_line(mind.personas[pid], "hello" if d["gated"] == "power_off" else "none"), iter(())
+            one.note(pid, text, state, {"action": "chat"}, d["say"])
+        one.last_action[pid] = (d["action"], time.time())
         d["_more"] = gen
         return d
 
@@ -489,7 +542,7 @@ def main():
                 except Exception:  # noqa: BLE001
                     log.exception("brain failed")
                     d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["unknown"][0]}
-            if d["action"] == "web_search" and talk and LORE_NAMES.search(text or heard):
+            if d["action"] == "web_search" and talk and STATEFUL_RULES and LORE_NAMES.search(text or heard):
                 # a question about someone in the characters' world ("who is your wife?"): the chat model knows them
                 d.update(action="chat", app="", query="", say="", chat_model=True)
             if d["action"] == "web_search" and search_url:
@@ -553,7 +606,13 @@ def main():
             silence, heard = heard is None, heard or ""
             pid, text = mind.pick_persona(heard)
             persona = mind.personas[pid]
-            text = follow_up(text or heard)
+            ctx = context(pid)
+            asked = text or heard
+            text, rule = follow_up(asked)
+            if rule:
+                ctx.update(follow_up=rule, brain_in=text)
+            elif text and text != heard:
+                ctx["brain_in"] = text  # the persona's name taken off
             if silence or brain.is_noise(heard):
                 d = nothing_heard(persona)
             else:
@@ -563,7 +622,7 @@ def main():
                 except Exception:  # noqa: BLE001
                     log.exception("brain failed")
                     d = {"action": "chat", "app": "", "level": 0, "query": "", "say": persona["lines"]["unknown"][0]}
-            if d["action"] == "web_search" and talk and LORE_NAMES.search(text or heard):
+            if d["action"] == "web_search" and talk and STATEFUL_RULES and LORE_NAMES.search(text or heard):
                 # a question about someone in the characters' world ("who is your wife?"): the chat model knows them
                 d.update(action="chat", app="", query="", say="", chat_model=True)
             if d["action"] == "web_search" and search_url:
@@ -605,7 +664,7 @@ def main():
                         import random
                         d["say"] = random.choice(opening).format(app=hit["app"], level=0, query="")
             pick = re.search(r"[Ss]ay play ([^.?!]+)", d.get("say") or "") if d["action"] == "chat" else None
-            if pick and cfg.get("picks") and pick.group(1).strip().lower() not in ("it", "that", "this") \
+            if pick and STATEFUL_RULES and cfg.get("picks") and pick.group(1).strip().lower() not in ("it", "that", "this") \
                     and not where.find(pick.group(1).strip(), list(apps)):
                 import random  # the brain suggested a title no installed app has (or that does not exist)
                 d["say"] = d["say"].replace(pick.group(1).strip(), random.choice(cfg["picks"]))
@@ -674,7 +733,7 @@ def main():
             turn = {"time": time.strftime("%Y-%m-%d %H:%M:%S"), "audio_s": round(len(pcm) / 32000, 2),
                     "upload_s": round(t1 - t0, 2), "stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
                     "tts_s": round(t4 - t3, 2), "heard": heard, "persona": pid, "decision": d, "actions": actions,
-                    "screen": state["screen"], "cached_voice": voices.cached(pid, d["say"])}
+                    "screen": state["screen"], "cached_voice": voices.cached(pid, d["say"]), "context": ctx}
             turn["models"] = models_used(d, typed, pid, turn["cached_voice"])
             turn["first_audio_s"] = round(t4 - t1, 2)  # end of upload to the first spoken audio ready
             turn["total_s"] = round(time.time() - t1, 2)

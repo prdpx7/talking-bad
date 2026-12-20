@@ -149,6 +149,7 @@ class OneBrain:
         self.slots = {pid: i for i, pid in enumerate(personas)}
         self.history: dict[str, list[dict]] = {pid: [] for pid in personas}
         self.last = {pid: 0.0 for pid in personas}
+        self.last_action: dict[str, tuple[str, float]] = {}  # each persona's last action and when: "30 more"
         self.fresh = {pid: True for pid in personas}
         self.saved: dict[str, str] = {}
 
@@ -190,12 +191,22 @@ class OneBrain:
             log.warning("slot restore %s: %s", pid, e)
 
     def warm(self) -> None:
+        # At boot or a stack switch the model server may still be loading: wait for it, or every slot stays cold
+        for _ in range(180):
+            try:
+                with urllib.request.urlopen(self.url + "/health", timeout=2) as r:
+                    if r.status == 200:
+                        break
+            except Exception:  # noqa: BLE001  not up yet (503 while loading)
+                pass
+            time.sleep(1)
         for pid in self.personas:
             t = time.time()
             self._restore(pid)
             log.info("one-brain slot %s ready in %.1f s", pid, time.time() - t)
 
     def reset(self) -> None:
+        self.last_action.clear()
         for pid in self.history:
             self.history[pid].clear()
             self.fresh[pid] = True
@@ -245,7 +256,7 @@ class OneBrain:
                         continue
                     first, buf = full.split("\n", 1)
                     decided = True
-                    yield parse_action(first.strip())
+                    yield {**parse_action(first.strip()), "raw": first.strip()[:160]}  # raw line: for audits
                     continue
                 buf += piece
                 while sent < MAX_SENTENCES and (m := SENTENCE_END.match(buf)):

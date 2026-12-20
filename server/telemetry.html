@@ -1,0 +1,692 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Talking Bad telemetry</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1f17;--bg2:#0e271c;--panel:#12301f;--line:#22463a;--ink:#edf3e8;--mute:#9db5a5;--dim:#6f8c7b;
+--el1:#3fa25a;--el2:#1d6936;--yel:#f3c335;--blue:#74d4f0;--orange:#ec9a62;--grey:#7f948a;--bad:#ff7a6b;
+--head:"Archivo",system-ui,sans-serif;--body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--body);overflow-x:clip;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}
+.wrap{max-width:1320px;margin:0 auto;padding-left:max(4vw,16px);padding-right:max(4vw,16px)}
+h1,h2,h3{font-family:var(--head);margin:0;line-height:1.05}
+h2{font-size:20px;font-weight:700}
+.mute{color:var(--mute)}.dim{color:var(--dim)}
+.num{font-variant-numeric:tabular-nums}
+
+/* top bar */
+.top{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.top .wrap{display:flex;align-items:center;gap:16px;min-height:64px;flex-wrap:wrap;padding-block:8px}
+.brand{display:flex;align-items:center;gap:0;font-family:var(--head);font-weight:800;font-size:22px;letter-spacing:-.01em;white-space:nowrap}
+.el{display:inline-grid;place-items:center;position:relative;background:linear-gradient(160deg,var(--el1),var(--el2));border:1px solid #5bbd74;color:#fff;
+  border-radius:3px;font-family:var(--head);font-weight:800}
+.brand .el{width:36px;height:36px;font-size:20px;margin-right:1px}
+.brand .el small{position:absolute;top:1px;left:3px;font-size:8px;font-weight:600;opacity:.85}
+.brand .sub{font:500 13px var(--body);color:var(--mute);margin-left:10px}
+.status{margin-left:auto;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:8px;padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--panel);font-size:13px;font-weight:600}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--el1);flex:none}
+.dot.warn{background:var(--yel)}.dot.down{background:var(--bad)}
+.live .dot{animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.35}}
+.btn{min-height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--line);background:var(--panel);cursor:pointer;font-size:13px;font-weight:600}
+.btn:hover{border-color:var(--el1)}
+.btn:focus-visible,.chip:focus-visible,.tab:focus-visible,input:focus-visible,.play:focus-visible,.turn:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+
+/* hero */
+.hero{padding-block:clamp(24px,4vw,48px) 12px;border-bottom:1px solid var(--line);background:radial-gradient(1200px 400px at 80% -10%,#1a4a30 0%,transparent 60%)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero h1{font-size:clamp(32px,4.6vw,52px);font-weight:800;letter-spacing:-.02em}
+.hero p{font-size:16px;color:var(--mute);margin:14px 0 18px;max-width:60ch}
+.tabs{display:inline-flex;gap:4px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
+.tab{min-height:38px;padding:0 14px;border:0;border-radius:7px;background:none;cursor:pointer;font-weight:600;font-size:14px;color:var(--mute)}
+.tab[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:inset 0 0 0 1px var(--line)}
+.table{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;max-width:600px;justify-self:end;width:100%}
+.tile{position:relative;aspect-ratio:1/.78;padding:8px 10px;display:flex;flex-direction:column;justify-content:space-between;border-radius:4px;
+  background:linear-gradient(160deg,var(--el1),var(--el2));border:1px solid #57b870;color:#fff;overflow:hidden}
+.tile.slow{background:linear-gradient(160deg,#d9a92a,#8f6a12);border-color:#f3c335}
+.tile.off{background:linear-gradient(160deg,#2a4a3b,#1a3428);border-color:var(--line);color:var(--mute)}
+.tile .ttop{display:flex;justify-content:space-between;align-items:flex-start}
+.tile .n{font-size:12px;font-weight:600;opacity:.85}
+.tile .sym{font-family:var(--head);font-weight:800;font-size:clamp(18px,1.8vw,24px);line-height:1;opacity:.92}
+.tile .v{font-family:var(--head);font-weight:800;font-size:clamp(26px,3.2vw,42px);line-height:1;letter-spacing:-.02em}
+.tile .v small{font-size:.55em;font-weight:700;margin-left:2px}
+.tile .l{font-size:13px;font-weight:600;opacity:.95;line-height:1.2;margin-top:6px}
+
+/* chart */
+.chartband{padding-block:18px 8px}
+.charthead{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;justify-content:space-between;margin-bottom:8px}
+.key{font-size:13px;color:var(--mute)}
+.key b{font-weight:600}
+.k-stt{color:var(--blue)}.k-brain{color:var(--yel)}.k-tts{color:var(--orange)}.k-other{color:var(--grey)}
+#chart{width:100%;height:220px;display:block}
+#chart .bar{cursor:pointer}
+#chart .bar:hover rect,#chart .bar.sel rect{filter:brightness(1.25)}
+.tip{position:fixed;z-index:20;pointer-events:none;max-width:320px;padding:10px 12px;border-radius:10px;background:#071510;border:1px solid var(--line);font-size:13px;box-shadow:0 10px 30px #0009;display:none}
+.tip b{font-weight:600}
+
+/* main */
+.main{padding-block:16px 48px}
+.main .wrap{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:14px}
+.bar-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:12px 0 14px}
+.chip{min-height:36px;padding:0 12px;border-radius:999px;border:1px solid var(--line);background:var(--bg2);cursor:pointer;font-size:13px;font-weight:600;color:var(--mute)}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.search{flex:1 1 180px;min-height:38px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);font-size:16px}
+.session{margin-bottom:18px}
+.shead{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;padding:12px 16px;border-bottom:1px solid var(--line)}
+.shead h3{font-size:17px;font-weight:700}
+.shead h3 a{color:inherit;text-decoration:none}.shead h3 a:hover{text-decoration:underline}
+.copy{min-height:30px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg2);cursor:pointer;font-size:12.5px;font-weight:600;color:var(--ink);display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.copy:hover{border-color:var(--yel)}.copy svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}
+.copy.ok{background:var(--yel);border-color:var(--yel);color:#07140e}
+.icon{width:30px;height:30px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--bg2);cursor:pointer;display:grid;place-items:center;color:var(--ink)}
+.icon svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6}
+.icon:hover{border-color:var(--yel)}.icon.ok{background:var(--yel);border-color:var(--yel);color:#07140e}
+.dbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.ref{font:12px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);margin-left:auto;user-select:all}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);opacity:0;pointer-events:none;background:var(--yel);color:#07140e;font-weight:700;font-size:14px;padding:10px 16px;border-radius:10px;box-shadow:0 8px 30px #0008;transition:.2s;z-index:50}
+.toast.show{opacity:1;transform:translateX(-50%)}
+.turn{display:grid;grid-template-columns:54px minmax(0,1fr) 120px;gap:12px;padding:12px 16px;border-bottom:1px solid #1b3b2d;cursor:pointer}
+.turn:last-child{border-bottom:0}
+.turn:hover{background:#163826}
+.turn.sel{background:#1b4330;box-shadow:inset 3px 0 0 var(--yel)}
+.t-time{font-size:13px;color:var(--dim);padding-top:3px}
+.who{display:flex;gap:10px;align-items:flex-start}
+.ptile{width:30px;height:30px;flex:none;display:grid;place-items:center;border-radius:3px;font:800 13px var(--head);color:#07140e}
+.said{font-size:15px;font-weight:600;line-height:1.35}
+.said.silent{color:var(--dim);font-weight:500;font-style:italic}
+.reply{margin-top:6px;color:#d7e4d9;font-size:14.5px;line-height:1.45}
+.reply::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:currentColor;opacity:.4;margin:0 8px 2px 0}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.tag{font-size:12px;font-weight:600;padding:2px 8px;border-radius:6px;background:#0c2419;border:1px solid var(--line);color:var(--mute)}
+.tag.parser{color:var(--blue);border-color:#2b5d6b}.tag.brain{color:var(--yel);border-color:#6b5a22}.tag.chat{color:#c6e7c0}.tag.silence{color:var(--dim)}.tag.web{color:var(--orange)}
+.tag.act{color:var(--ink);background:#183d2a}
+.play{width:30px;height:30px;flex:none;border-radius:50%;border:1px solid var(--line);background:var(--bg2);cursor:pointer;display:grid;place-items:center;margin-left:auto}
+.play svg{width:12px;height:12px;fill:var(--ink)}
+.play.on{background:var(--yel);border-color:var(--yel)}.play.on svg{fill:#07140e}
+.lat{text-align:right}
+.lat .big{font:700 17px var(--head)}
+.lat .big.slow{color:var(--yel)}.lat .big.vslow{color:var(--bad)}
+.mini{display:flex;height:6px;border-radius:3px;overflow:hidden;background:#0c2419;margin-top:6px}
+.mini i{display:block;height:100%}
+.detail{grid-column:1/-1;display:none;margin-top:4px;padding:10px 12px;border-radius:10px;background:#0b2017;border:1px solid var(--line);font-size:13px;color:var(--mute)}
+.turn.open .detail{display:block}
+.detail dl{display:grid;grid-template-columns:120px minmax(0,1fr);gap:4px 12px;margin:0}
+.detail dt{color:var(--dim)}.detail dd{margin:0;color:var(--ink);overflow-wrap:anywhere}
+.empty{padding:28px 16px;color:var(--mute);text-align:center}
+.more{display:block;margin:6px auto 0}
+
+/* side */
+.side{display:grid;gap:16px}
+.side .panel{padding:16px}
+.side h2{margin-bottom:12px}
+.row{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:7px 0;border-bottom:1px solid #1b3b2d;font-size:14px}
+.row:last-child{border-bottom:0}
+.row .k{color:var(--mute)}
+.row .v{font-weight:600;text-align:right;overflow-wrap:anywhere}
+.svc{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;padding:10px 0;border-bottom:1px solid #1b3b2d}
+.svc .bars{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;font-size:12px;color:var(--mute)}
+.svc .bars .gauge{margin-top:3px;height:6px}
+.svc .bars .gauge i.mem{background:var(--blue)}
+.procs th{font-weight:600;color:var(--dim);text-align:right;padding:4px 0;font-size:12px}.procs th:first-child{text-align:left}
+.svc:last-child{border-bottom:0}
+.svc .name{font-weight:600;font-size:14px}
+.svc .meta{font-size:12px;color:var(--dim)}
+.svc .r{font-size:12px;color:var(--mute);text-align:right}
+.gauge{height:8px;border-radius:4px;background:#0c2419;overflow:hidden;margin-top:6px}
+.gauge i{display:block;height:100%;background:var(--el1)}
+.gauge i.hot{background:var(--yel)}
+.cpuhead{display:flex;align-items:baseline;justify-content:space-between}
+.cpuhead .big{font:800 34px var(--head)}
+#spark{width:100%;height:46px;display:block;margin:6px 0 10px}
+.cores{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-bottom:8px}
+.cores div{font-size:11px;color:var(--dim)}
+.days{display:grid;gap:6px}
+.day{display:grid;grid-template-columns:64px minmax(0,1fr) 92px;gap:10px;align-items:center;font-size:13px}
+.day .track{height:14px;border-radius:3px;background:#0c2419;overflow:hidden;position:relative}
+.day .track i{position:absolute;inset:0 auto 0 0;background:var(--el1)}
+.day .track b{position:absolute;inset:0 auto 0 0;background:#2e6e45}
+details{font-size:13px}
+summary{cursor:pointer;color:var(--mute);font-weight:600;min-height:32px;display:flex;align-items:center}
+.procs{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:6px}
+.procs td{padding:5px 0;border-bottom:1px solid #1b3b2d}
+.procs td:nth-child(n+2){text-align:right;color:var(--mute)}
+
+@media (max-width:1060px){.main .wrap{grid-template-columns:minmax(0,1fr)}.hero .wrap{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){
+  .table{justify-self:stretch;max-width:none}
+  .turn{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"time lat" "body body";gap:6px 10px;padding:12px}
+  .t-time{grid-area:time;padding:0}
+  .tb{grid-area:body}
+  .lat{grid-area:lat;display:flex;align-items:center;gap:8px}
+  .lat .mini{width:56px;margin:0}
+  .lat .dim{display:none}
+  .lat .big{font-size:15px}
+  .brand .sub{display:none}
+  #chart{height:180px}
+}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand" aria-label="Talking Bad"><span class="el"><small>73</small>Ta</span>lking&nbsp;<span class="el"><small>56</small>Ba</span>d<span class="sub">voice stack telemetry</span></div>
+    <div class="status">
+      <span class="pill" id="health"><span class="dot"></span><span>Connecting…</span></span>
+      <span class="pill live" id="livepill"><span class="dot"></span><span id="clock" class="num">—</span></span>
+      <button class="btn" id="pause" type="button" aria-pressed="false">Pause</button>
+    </div>
+  </div>
+</header>
+
+<section class="hero">
+  <div class="wrap">
+    <div>
+      <h1 id="headline">Loading the voice stack…</h1>
+      <p id="subline">Reading the turn log on the Pi.</p>
+      <div class="tabs" role="group" aria-label="Time range">
+        <button class="tab" type="button" id="scope-session" data-scope="session" aria-pressed="true">Last session</button>
+        <button class="tab" type="button" id="scope-today" data-scope="today" aria-pressed="false">Today</button>
+        <button class="tab" type="button" id="scope-all" data-scope="all" aria-pressed="false">All time</button>
+      </div>
+    </div>
+    <div class="table" id="tiles" aria-label="Key figures"></div>
+  </div>
+</section>
+
+<section class="chartband">
+  <div class="wrap">
+    <div class="charthead">
+      <h2 id="charttitle">Every turn, time to first audio</h2>
+      <div class="key">Each bar is one turn: <b class="k-stt">speech to text</b>, <b class="k-brain">brain and chat</b>, <b class="k-tts">voice</b>, <b class="k-other">other</b>. Tap a bar to find it below.</div>
+    </div>
+    <svg id="chart" role="img" aria-label="Latency per turn"></svg>
+  </div>
+</section>
+
+<section class="main">
+  <div class="wrap">
+    <div>
+      <div class="charthead"><h2>Conversations</h2><span class="key" id="convcount"></span></div>
+      <div class="bar-tools" role="group" aria-label="Filter turns">
+        <button class="chip" type="button" id="f-all" data-f="all" aria-pressed="true">All</button>
+        <button class="chip" type="button" id="f-cmd" data-f="cmd" aria-pressed="false">Commands</button>
+        <button class="chip" type="button" id="f-chat" data-f="chat" aria-pressed="false">Chat</button>
+        <button class="chip" type="button" id="f-silence" data-f="silence" aria-pressed="false">Silence</button>
+        <button class="chip" type="button" id="f-slow" data-f="slow" aria-pressed="false">Slower than 3 s</button>
+        <input class="search" id="q" type="search" placeholder="Search turns" aria-label="Search turns">
+      </div>
+      <div id="shared"></div>
+      <div id="sessions"><div class="panel empty">Loading turns…</div></div>
+    </div>
+    <aside class="side">
+      <div class="panel">
+        <h2>Running now</h2>
+        <div id="models"></div>
+      </div>
+      <div class="panel">
+        <h2>Processes, live</h2>
+        <p class="key" style="margin:-4px 0 8px">CPU is one core = 100%. Updated every second.</p>
+        <div id="services"></div>
+        <h3 style="font-size:15px;margin:16px 0 4px">Busiest other processes on the Pi</h3>
+        <table class="procs"><tbody id="procs"></tbody></table>
+      </div>
+      <div class="panel">
+        <div class="cpuhead"><h2>Raspberry Pi</h2><span class="big num" id="cpu">—</span></div>
+        <svg id="spark" aria-label="CPU over the last minute"></svg>
+        <div class="cores" id="cores"></div>
+        <div id="pi"></div>
+
+      </div>
+      <div class="panel">
+        <h2>Day by day</h2>
+        <p class="key" style="margin:0 0 10px">Typical time to first audio (dark) and the slow tail, 90th percentile (light).</p>
+        <div class="days" id="days"></div>
+      </div>
+    </aside>
+  </div>
+</section>
+<div class="tip" id="tip"></div>
+<audio id="audio" preload="none"></audio>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const sec = v => v == null ? "—" : (v < 10 ? v.toFixed(2) : v.toFixed(1)) + "\u00a0s";
+const s1 = v => v == null ? "—" : v.toFixed(1) + "\u00a0s";
+const gib = b => b == null ? "—" : (b / 1073741824).toFixed(b > 10737418240 ? 0 : 1) + " GB";
+const mib = b => b == null ? "—" : b >= 1073741824 ? (b / 1073741824).toFixed(2) + " GB" : Math.round(b / 1048576) + " MB";
+const dur = s => { s = Math.round(s || 0); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60);
+  return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : `${m}m`; };
+const cap = s => s ? s[0].toUpperCase() + s.slice(1) : "";
+const PCOL = ["#74d4f0", "#f3c335", "#ec9a62", "#c6a6f5", "#8fe0a6", "#f29bb5"];
+const pcol = p => { let h = 0; for (const c of p || "") h = (h * 31 + c.charCodeAt(0)) >>> 0; return PCOL[h % PCOL.length]; };
+const psym = p => p ? p[0].toUpperCase() + (p[1] || "") : "?";
+const fmtDay = d => { const [y, m, dd] = d.split("-").map(Number); return new Date(y, m - 1, dd).toLocaleDateString(undefined, {day: "numeric", month: "short"}); };
+const fmtWhen = t => { if (!t) return ""; const [d, h] = t.split(" "); const today = new Date(); const ld = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,"0")}-${String(today.getDate()).padStart(2,"0")}`;
+  const y = new Date(today - 864e5); const yd = `${y.getFullYear()}-${String(y.getMonth()+1).padStart(2,"0")}-${String(y.getDate()).padStart(2,"0")}`;
+  return (d === ld ? "Today" : d === yd ? "Yesterday" : fmtDay(d)) + " " + h.slice(0, 5); };
+const SLOW = 3, VSLOW = 5;
+
+let snap = null, detail = null, rev = "", scope = "session", filt = "all", query = "", paused = false, selected = null, shown = 3;
+const openSess = new Set(), openTurns = new Set(), PER = 12;
+
+/* ---------- live snapshot ---------- */
+function renderHealth(d) {
+  const svcs = (d.services || []).filter(s => s.id !== "tv-telemetry");
+  const up = svcs.filter(s => s.health_ok && s.pid).length;
+  const el = $("health");
+  const cls = d.overall === "ok" ? "" : d.overall === "degraded" ? "warn" : "down";
+  el.innerHTML = `<span class="dot ${cls}"></span><span>${d.overall === "ok" ? "All services up" : `${up} of ${svcs.length} services up`}</span>`;
+  $("clock").textContent = (d.clock || "").slice(11, 19);
+}
+function tileHTML(sym, n, value, label, state) {
+  const m = String(value).match(/^([\d.—]+)\s*(s|%)?$/);
+  const v = m ? `${esc(m[1])}${m[2] ? `<small>${esc(m[2])}</small>` : ""}` : esc(value);
+  return `<div class="tile ${state || ""}" title="${esc(label)}: ${esc(value)} (${esc(n)} turns)"><div class="ttop"><span class="n num">${esc(n)}</span><span class="sym">${esc(sym)}</span></div>
+    <div><div class="v num">${v}</div><div class="l">${esc(label)}</div></div></div>`;
+}
+function renderHero(d) {
+  const t = d.turns || {}, sc = (t.scopes || {})[scope] || {};
+  const fa = sc.first_audio || {}, n = sc.count || 0;
+  const st = v => v == null ? "off" : v > SLOW ? "slow" : "";
+  $("tiles").innerHTML = [
+    tileHTML("Fa", fa.n ?? 0, sec(fa.p50), "first audio, typical", st(fa.p50)),
+    tileHTML("P9", fa.n ?? 0, sec(fa.p90), "slow tail, p90", fa.p90 == null ? "off" : fa.p90 > VSLOW ? "slow" : ""),
+    tileHTML("Cm", (sc.cmd_first || {}).n ?? 0, sec((sc.cmd_first || {}).p50), "commands", st((sc.cmd_first || {}).p50)),
+    tileHTML("Ch", (sc.chat_first || {}).n ?? 0, sec((sc.chat_first || {}).p50), "chat replies", st((sc.chat_first || {}).p50)),
+    tileHTML("Sp", (sc.stt || {}).n ?? 0, sec((sc.stt || {}).p50), "speech to text", (sc.stt || {}).p50 == null ? "off" : ""),
+    tileHTML("Br", (sc.brain || {}).n ?? 0, sec((sc.brain || {}).p50), "brain", st((sc.brain || {}).p50)),
+    tileHTML("Vo", (sc.tts || {}).n ?? 0, sec((sc.tts || {}).p50), "voice, uncached", (sc.tts || {}).p50 == null ? "off" : ""),
+    tileHTML("Pa", (sc.paths || {}).parser || 0, (sc.parser_pct ?? 0) + "%", "rule parser", n ? "" : "off"),
+    tileHTML("Si", (sc.paths || {}).silence || 0, String((sc.paths || {}).silence || 0), "silent presses", n ? "" : "off"),
+  ].join("");
+  if (!n) { $("headline").textContent = "No turns yet"; $("subline").textContent = "Press the remote's mic button and talk; turns show up here live."; return; }
+  const slow = scopeTurns().filter(x => (x.first_audio_s || 0) > SLOW).length;
+  $("headline").textContent = `Replies start in ${s1(fa.p50)}`;
+  const label = scope === "session" ? (() => { const s = (detail?.sessions || [])[0]; return s ? `in the last session, ${fmtWhen(s.start)} to ${s.end.slice(11, 16)}` : "in the last session"; })()
+    : scope === "today" ? "today" : `across all ${t.sessions_total || ""} sessions`.replace("  ", " ");
+  $("subline").textContent = `Typical time from the end of speech to the first spoken word ${label}: ${n} turns, ${slow} slower than ${SLOW} s, slowest ${sec(fa.max)}. Commands answer in ${sec((sc.cmd_first || {}).p50)}, chat in ${sec((sc.chat_first || {}).p50)}.`;
+}
+function renderModels(d) {
+  const m = d.models || {};
+  if (!m.stt && !m.brain) { $("models").innerHTML = `<div class="row"><span class="k">Waiting for the edge server…</span></div>`; return; }
+  const voices = Object.entries(m.tts || {}).map(([p, v]) => `<div class="row"><span class="k">Voice, ${esc(cap(p))}</span><span class="v">${esc(String(v).split("@")[0])}</span></div>`).join("");
+  $("models").innerHTML = [
+    ["Speech to text", m.stt], ["Speech check", m.vad || "off"], ["Brain", m.one || m.brain], ["Chat", m.chat || "none"],
+  ].map(([k, v]) => `<div class="row"><span class="k">${k}</span><span class="v">${esc(String(v || "—").replace(/\.gguf$/, ""))}</span></div>`).join("") + voices;
+}
+function renderServices(d) {
+  const rows = (d.services || []).map(s => {
+    const ok = s.health_ok && s.pid, cls = ok ? "" : s.active === "active" ? "warn" : "down";
+    const cpu = Math.min(100, s.cpu_pct || 0);
+    return `<div class="svc"><span class="dot ${cls}"></span><div><div class="name">${esc(s.label)} <span class="dim num">:${esc(s.port)}</span></div>
+      <div class="meta">${esc(s.role)}</div></div><div class="r num">up ${esc(dur(s.uptime_s))}${s.restarts ? `<br>${s.restarts} restarts` : ""}${s.health_ms != null && ok ? `<br>${Math.round(s.health_ms)} ms` : ""}</div>
+      <div class="bars"><div><span class="num">CPU ${(s.cpu_pct || 0).toFixed(1)}%</span><div class="gauge"><i class="${cpu > 85 ? "hot" : ""}" style="width:${cpu}%"></i></div></div>
+        <div><span class="num">Memory ${esc(mib(s.rss))} · ${(s.mem_pct || 0).toFixed(1)}%</span><div class="gauge"><i class="mem" style="width:${Math.min(100, (s.mem_pct || 0) * 4)}%"></i></div></div></div></div>`;
+  });
+  const sx = d.searxng || {};
+  if (sx.ok != null) rows.push(`<div class="svc"><span class="dot ${sx.ok ? "" : "down"}"></span><div><div class="name">Web search</div><div class="meta">SearXNG, for questions the characters look up</div></div><div class="r num">${sx.ok ? Math.round(sx.ms) + " ms" : "down"}</div></div>`);
+  $("services").innerHTML = rows.join("");
+  const top = (d.top_cpu || []).slice(0, 6);
+  $("procs").innerHTML = `<tr><th>Process</th><th>CPU</th><th>Memory</th></tr>` + top.map(p => `<tr><td>${esc(p.name)}</td><td class="num">${p.cpu_pct.toFixed(1)}%</td><td class="num">${esc(mib(p.rss))}</td></tr>`).join("");
+}
+function renderPi(d) {
+  const s = d.system || {}, mem = s.mem || {}, disk = s.disk || {};
+  $("cpu").textContent = (s.cpu_pct ?? 0).toFixed(0) + "%";
+  $("cores").innerHTML = (s.cores || []).map((c, i) => `<div>Core ${i + 1}<div class="gauge"><i class="${c > 85 ? "hot" : ""}" style="width:${Math.min(100, c)}%"></i></div></div>`).join("");
+  const used = (mem.total || 0) - (mem.available || 0), mp = mem.total ? 100 * used / mem.total : 0;
+  const temp = s.temp_c;
+  $("pi").innerHTML = `
+    <div class="row"><span class="k">Temperature</span><span class="v num" style="color:${temp > 75 ? "var(--bad)" : temp > 65 ? "var(--yel)" : "inherit"}">${temp == null ? "—" : temp.toFixed(0) + " °C"}</span></div>
+    <div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span class="k">Memory</span><span class="v num">${gib(used)} of ${gib(mem.total)}</span></div><div class="gauge"><i class="${mp > 85 ? "hot" : ""}" style="width:${mp.toFixed(1)}%"></i></div></div>
+    <div class="row" style="display:block"><div style="display:flex;justify-content:space-between"><span class="k">Disk</span><span class="v num">${gib(disk.used)} of ${gib(disk.total)}</span></div><div class="gauge"><i class="${disk.pct > 90 ? "hot" : ""}" style="width:${disk.pct || 0}%"></i></div></div>
+    <div class="row"><span class="k">Load, 1 / 5 / 15 min</span><span class="v num">${(s.load || []).map(x => x.toFixed(2)).join(" / ")}</span></div>
+    <div class="row"><span class="k">Network</span><span class="v num">↓ ${mib(s.rx_bps)}/s · ↑ ${mib(s.tx_bps)}/s</span></div>
+    <div class="row"><span class="k">Up for</span><span class="v num">${esc(dur(s.uptime_s))}</span></div>`;
+  drawSpark(s.cpu_hist || []);
+}
+function drawSpark(h) {
+  const svg = $("spark"), w = svg.clientWidth || 300, H = 46;
+  if (!h.length) { svg.innerHTML = ""; return; }
+  const max = Math.max(25, ...h), x = i => i * w / Math.max(1, h.length - 1), y = v => H - 3 - (H - 6) * v / max;
+  const pts = h.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
+  svg.setAttribute("viewBox", `0 0 ${w} ${H}`);
+  svg.innerHTML = `<polygon points="0,${H} ${pts} ${w},${H}" fill="#3fa25a33"/><polyline points="${pts}" fill="none" stroke="#3fa25a" stroke-width="2"/>`;
+}
+function renderDays(d) {
+  const days = ((d.turns || {}).daily || []).filter(x => x.first && x.first.p50 != null).slice(-10);
+  if (!days.length) { $("days").innerHTML = `<div class="key">No turns logged yet.</div>`; return; }
+  const max = Math.max(...days.map(x => x.first.p90 || x.first.p50 || 0), 1);
+  $("days").innerHTML = days.map(x => `<div class="day"><span class="mute">${esc(fmtDay(x.day))}</span>
+    <span class="track" title="p50 ${sec(x.first.p50)}, p90 ${sec(x.first.p90)}"><b style="width:${100 * (x.first.p90 || 0) / max}%"></b><i style="width:${100 * (x.first.p50 || 0) / max}%"></i></span>
+    <span class="num" style="text-align:right">${s1(x.first.p50)} <span class="dim">· ${x.n}</span></span></div>`).join("");
+}
+function onSnap(d) {
+  snap = d;
+  renderHealth(d); renderModels(d); renderServices(d); renderPi(d); renderDays(d);
+  if ((d.turns || {}).rev && d.turns.rev !== rev) loadTurns(d.turns.rev); else renderHero(d);
+}
+
+/* ---------- turns ---------- */
+async function loadTurns(r) {
+  rev = r;
+  try { detail = await (await fetch("/api/turns")).json(); } catch { return; }
+  const seen = new Set();
+  for (const t of allTurns()) {  // stable reference: the recording name, or the turn time
+    let r = t.clip ? t.clip.replace(/\.wav$/, "").replace("/", "_") : t.time.replace(" ", "_");
+    if (seen.has(r)) r += "_" + t.id;
+    seen.add(r); t.ref = r;
+  }
+  renderHero(snap); renderChart(); renderSessions();
+  if (!hashDone) { hashDone = true; openFromHash(); }
+}
+let hashDone = false;
+
+/* ---------- share: links and copy for chat ---------- */
+const ORIGIN = location.origin + location.pathname;
+const turnLink = t => `${ORIGIN}#t=${encodeURIComponent(t.ref)}`;
+const sessLink = s => `${ORIGIN}#s=${encodeURIComponent(s.start.replace(" ", "_"))}`;
+const plainS = v => v == null ? "-" : (v < 10 ? v.toFixed(2) : v.toFixed(1)) + " s";
+const modelLine = m => Object.entries(m || {}).map(([k, v]) => `${k} ${String(v).replace(/\.gguf$/, "")}`).join(" · ") || "-";
+function turnText(t) {
+  const L = [
+    `Talking Bad turn ${t.ref}`,
+    `When: ${t.time} · ${cap(t.persona) || "-"} · screen ${t.screen || "-"}`,
+    `Heard: ${t.path === "silence" ? "(nothing heard)" : JSON.stringify(t.heard || "")}`,
+    `Reply: ${t.say ? JSON.stringify(t.say) : "(none)"}${t.cached_voice ? " (recorded line)" : ""}`,
+    `Decision: ${PATHNAME[t.path] || t.path} -> ${t.action || "-"}${t.app ? " · app " + t.app : ""}${t.query ? " · query " + JSON.stringify(t.query) : ""}`,
+  ];
+  if ((t.actions || []).length) L.push(`TV actions: ${JSON.stringify(t.actions)}`);
+  L.push(...contextLines(t));
+  const before = turnsBefore(t);
+  if (before.length) {
+    L.push("Before:");
+    for (const b of before) L.push(`  [${b.time.slice(11)}] ${cap(b.persona) || "-"} heard ${JSON.stringify(b.heard || "")} -> ${b.action || "-"}${b.query ? " " + JSON.stringify(b.query) : ""}${b.say ? " · said " + JSON.stringify(b.say) : ""}`);
+  }
+  L.push(`Timing: first audio ${plainS(t.first_audio_s)} · speech ${plainS(t.audio_s)} · upload ${plainS(t.upload_s)} · stt ${plainS(t.stt_s)} · brain ${plainS(t.brain_s)} · voice ${plainS(t.tts_s)} · total ${plainS(t.total_s)}`);
+  L.push(`Models: ${modelLine(t.models)}`);
+  L.push(`Recording: ${t.clip || "(none)"}`);
+  L.push(`Link: ${turnLink(t)}`);
+  return L.join("\n");
+}
+const RULENAME = {play_it: "play it", lead_in: "play it after a lead-in", recommended: "play what you recommended"};
+function contextLines(t) {  // what the brain knew; logged from 20 Dec
+  const c = t.context || {}, L = [];
+  if (!Object.keys(c).length) return L;
+  L.push(`Last suggestion: ${c.last_pick ? `${JSON.stringify(c.last_pick)}, ${c.pick_age_s} s before` : "(none)"}`);
+  if (c.follow_up) L.push(`Follow-up rule: ${RULENAME[c.follow_up] || c.follow_up} -> brain got ${JSON.stringify(c.brain_in)}`);
+  else if (c.brain_in) L.push(`Brain got: ${JSON.stringify(c.brain_in)}`);
+  else L.push(`Follow-up rule: did not fire`);
+  L.push(`Recap given to brain: ${(c.recap || []).length ? (c.recap || []).join(" / ") : "(empty)"}`);
+  return L;
+}
+function turnsBefore(t, n = 3) {  // the turns just before, in the same sitting (10 min)
+  const at = Date.parse(t.time.replace(" ", "T"));
+  return allTurns().filter(x => x.id < t.id && at - Date.parse(x.time.replace(" ", "T")) <= 600000)
+    .sort((a, b) => a.id - b.id).slice(-n);
+}
+function sessText(s) {
+  const kinds = {};  // every model used in the session, by kind
+  for (const t of s.turns) for (const [k, v] of Object.entries(t.models || {})) (kinds[k] ||= new Set()).add(String(v).replace(/\.gguf$/, ""));
+  const ms = Object.entries(kinds).map(([k, v]) => `${k} ${[...v].join(", ")}`);
+  const L = [`Talking Bad session ${s.start} to ${s.end.slice(11)} · ${s.n} turns · typical first audio ${plainS(s.first.p50)}`,
+    `Models: ${ms.join(" · ") || "-"}`, `Link: ${sessLink(s)}`, ""];
+  for (const t of s.turns) {
+    const act = t.action && !["chat", "none"].includes(t.action) ? ` · ${t.action}${t.app ? " " + t.app : ""}${t.query ? " " + JSON.stringify(t.query) : ""}` : "";
+    L.push(`[${t.time.slice(11)}] ${cap(t.persona) || "-"} · ${PATHNAME[t.path] || t.path}${act} · ${plainS(t.first_audio_s)} · ${t.clip || "no recording"}`);
+    L.push(`  heard: ${t.path === "silence" ? "(nothing heard)" : JSON.stringify(t.heard || "")}`);
+    if (t.say) L.push(`  reply: ${JSON.stringify(t.say)}`);
+    if (t.context?.follow_up) L.push(`  follow-up rule: ${RULENAME[t.context.follow_up] || t.context.follow_up} -> ${JSON.stringify(t.context.brain_in)}`);
+  }
+  return L.join("\n");
+}
+function toast(msg) { const el = $("toast"); el.textContent = msg; el.classList.add("show"); clearTimeout(toast.h); toast.h = setTimeout(() => el.classList.remove("show"), 1600); }
+async function copyText(text, btn, msg) {
+  let ok = false;
+  try { if (navigator.clipboard && isSecureContext) { await navigator.clipboard.writeText(text); ok = true; } } catch {}
+  if (!ok) {  // plain http on the LAN is not a secure context, so use the old copy path
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta); ta.select();
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+  }
+  if (btn) { btn.classList.add("ok"); setTimeout(() => btn.classList.remove("ok"), 1200); }
+  toast(ok ? msg : "Copy failed. Select the text and copy it.");
+}
+function setHash(h) { history.replaceState(null, "", h ? "#" + h : location.pathname + location.search); }
+function openFromHash() {
+  const h = decodeURIComponent(location.hash.slice(1));
+  if (h.startsWith("t=")) {
+    const ref = h.slice(2), t = allTurns().find(x => x.ref === ref);
+    if (!t) { showShared(ref); return; }
+    openTurns.add(t.id); select(t.id, true); $("turn-" + t.id)?.classList.add("open");
+  } else if (h.startsWith("s=")) {
+    const start = h.slice(2).replace("_", " ");
+    const i = (detail?.sessions || []).findIndex(s => s.start === start); if (i < 0) { toast("That session is no longer listed"); return; }
+    openSess.add(start); shown = Math.max(shown, i + 1); filt = "all"; query = ""; renderSessions();
+    $("sess-" + i)?.scrollIntoView({block: "start"});
+  }
+}
+addEventListener("hashchange", openFromHash);
+let shared = null;  // a linked turn older than the recent list, fetched from the whole log
+async function showShared(ref) {
+  try { const r = await fetch("/api/turn?ref=" + encodeURIComponent(ref)); if (!r.ok) throw 0; shared = await r.json(); }
+  catch { toast("No turn with that reference"); return; }
+  shared.ref = ref; openTurns.add(shared.id); selected = shared.id;
+  $("shared").innerHTML = `<div class="panel session"><div class="shead"><h3>Shared turn</h3><span class="key">older than the list below</span>
+    <button class="btn" type="button" id="unshare" style="margin-left:auto;min-height:30px">Close</button></div>${turnHTML(shared)}</div>`;
+  $("shared").scrollIntoView({block: "start"});
+}
+function allTurns() { return (detail?.sessions || []).flatMap(s => s.turns); }
+const findTurn = id => allTurns().find(x => x.id === id) || (shared && shared.id === id ? shared : null);
+function scopeTurns() {
+  const ss = detail?.sessions || [];
+  if (scope === "session") return ss.length ? ss[0].turns : [];
+  if (scope === "today") { const t = new Date(), d = `${t.getFullYear()}-${String(t.getMonth()+1).padStart(2,"0")}-${String(t.getDate()).padStart(2,"0")}`; return allTurns().filter(x => x.time.startsWith(d)).sort((a, b) => a.id - b.id); }
+  return allTurns().sort((a, b) => a.id - b.id).slice(-160);
+}
+function parts(t) {
+  const stt = t.stt_s || 0, br = t.brain_s || 0, tts = t.tts_s || 0, fa = t.first_audio_s || 0;
+  return {stt, br, tts, other: Math.max(0, fa - stt - br - tts), fa};
+}
+function renderChart() {
+  const svg = $("chart"), turns = scopeTurns();
+  const w = svg.clientWidth || 800, H = svg.clientHeight || 220, L = 34, B = 22, T = 8;
+  svg.setAttribute("viewBox", `0 0 ${w} ${H}`);
+  $("charttitle").textContent = scope === "session" ? "Last session, time to first audio per turn" : scope === "today" ? "Today, time to first audio per turn" : "Recent turns, time to first audio";
+  if (!turns.length) { svg.innerHTML = `<text x="${w / 2}" y="${H / 2}" fill="#9db5a5" text-anchor="middle" font-size="14">No turns in this range yet</text>`; return; }
+  const max = Math.max(4, Math.ceil(Math.max(...turns.map(t => t.first_audio_s || 0))));
+  const step = (w - L - 6) / turns.length, bw = Math.max(2, Math.min(28, step * 0.72));
+  const y = v => T + (H - T - B) * (1 - v / max);
+  let g = "";
+  for (let v = 0; v <= max; v += max > 8 ? 2 : 1) g += `<line x1="${L}" x2="${w}" y1="${y(v)}" y2="${y(v)}" stroke="#22463a" stroke-width="1"/><text x="${L - 6}" y="${y(v) + 4}" fill="#6f8c7b" font-size="11" text-anchor="end">${v}s</text>`;
+  g += `<line x1="${L}" x2="${w}" y1="${y(SLOW)}" y2="${y(SLOW)}" stroke="#f3c335" stroke-dasharray="4 4" stroke-width="1" opacity=".7"/><text x="${w - 4}" y="${y(SLOW) - 5}" fill="#f3c335" font-size="11" text-anchor="end">3 s</text>`;
+  let lastLabel = -99;
+  turns.forEach((t, i) => {
+    const p = parts(t), x = L + i * step + (step - bw) / 2;
+    let acc = 0, rects = "";
+    for (const [v, c] of [[p.stt, "#74d4f0"], [p.br, "#f3c335"], [p.tts, "#ec9a62"], [p.other, "#7f948a"]]) {
+      if (v <= 0) continue;
+      rects += `<rect x="${x.toFixed(1)}" y="${y(acc + v).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(acc) - y(acc + v)).toFixed(1)}" fill="${c}"/>`; acc += v;
+    }
+    if (!rects) rects = `<rect x="${x.toFixed(1)}" y="${y(0.06).toFixed(1)}" width="${bw.toFixed(1)}" height="${(y(0) - y(0.06)).toFixed(1)}" fill="#3a5a4a"/>`;
+    g += `<g class="bar${selected === t.id ? " sel" : ""}" data-id="${t.id}"><rect x="${(L + i * step).toFixed(1)}" y="${T}" width="${step.toFixed(1)}" height="${H - T - B}" fill="transparent"/>${rects}</g>`;
+    const lx = L + i * step + step / 2;
+    if (lx - lastLabel > 64) { g += `<text x="${lx.toFixed(1)}" y="${H - 6}" fill="#6f8c7b" font-size="11" text-anchor="middle">${esc(t.time.slice(11, 16))}</text>`; lastLabel = lx; }
+  });
+  svg.innerHTML = g;
+}
+const PATHNAME = {parser: "rule parser", brain: "brain", chat: "chat", silence: "silence", web: "web search"};
+function actionText(t) {
+  if (!t.action || t.action === "chat" || t.action === "none") return "";
+  const q = t.query ? ` “${t.query}”` : "", app = t.app ? ` on ${t.app}` : "";
+  return (t.action.replace(/_/g, " ") + q + app).trim();
+}
+function matches(t) {
+  if (filt === "cmd" && !["parser", "brain"].includes(t.path)) return false;
+  if (filt === "chat" && t.path !== "chat") return false;
+  if (filt === "silence" && t.path !== "silence") return false;
+  if (filt === "slow" && !((t.first_audio_s || 0) > SLOW)) return false;
+  if (query) { const s = (t.heard + " " + t.say + " " + t.query + " " + t.persona).toLowerCase(); if (!s.includes(query)) return false; }
+  return true;
+}
+function turnHTML(t) {
+  const p = parts(t), tot = Math.max(p.fa, 0.001), silent = t.path === "silence";
+  const big = t.first_audio_s == null ? "—" : sec(t.first_audio_s);
+  const cls = (t.first_audio_s || 0) > VSLOW ? "vslow" : (t.first_audio_s || 0) > SLOW ? "slow" : "";
+  const act = actionText(t);
+  const m = t.models || {};
+  return `<div class="turn${selected === t.id ? " sel" : ""}${openTurns.has(t.id) ? " open" : ""}" data-id="${t.id}" tabindex="0" id="turn-${t.id}">
+    <div class="t-time num">${esc(t.time.slice(11, 16))}</div>
+    <div class="tb">
+      <div class="who"><span class="ptile" style="background:${pcol(t.persona)}" title="${esc(cap(t.persona))}">${esc(psym(t.persona))}</span>
+        <div style="flex:1;min-width:0"><div class="said ${silent ? "silent" : ""}">${silent ? "Nothing heard" : esc(t.heard || "…")}</div>
+          ${t.say ? `<div class="reply" style="color:color-mix(in srgb,${pcol(t.persona)} 30%,#d7e4d9)">${esc(t.say)}</div>` : ""}
+          <div class="tags"><span class="tag ${esc(t.path)}">${esc(PATHNAME[t.path] || t.path)}</span>${act ? `<span class="tag act">${esc(act)}</span>` : ""}${t.cached_voice ? `<span class="tag">recorded line</span>` : ""}</div>
+        </div>
+        ${t.clip ? `<button class="play" type="button" data-clip="${esc(t.clip)}" aria-label="Play what was said" title="Play the recording"><svg viewBox="0 0 12 12"><path d="M2 1l9 5-9 5z"/></svg></button>` : ""}
+        <button class="icon copyturn" type="button" aria-label="Copy this turn for chat" title="Copy this turn for chat"><svg viewBox="0 0 14 14"><rect x="4.5" y="4.5" width="8" height="8" rx="1.5"/><path d="M9.5 4.5V2.8A1.3 1.3 0 0 0 8.2 1.5H2.8A1.3 1.3 0 0 0 1.5 2.8v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg></button>
+      </div>
+    </div>
+    <div class="lat"><div class="big num ${cls}">${big}</div><div class="mini" title="speech to text ${sec(p.stt)}, brain ${sec(p.br)}, voice ${sec(p.tts)}">
+      <i style="width:${100 * p.stt / tot}%;background:#74d4f0"></i><i style="width:${100 * p.br / tot}%;background:#f3c335"></i><i style="width:${100 * p.tts / tot}%;background:#ec9a62"></i><i style="width:${100 * p.other / tot}%;background:#7f948a"></i></div>
+      <div class="dim" style="font-size:12px;margin-top:4px">${esc(cap(t.persona))}</div></div>
+    <div class="detail"><div class="dbar">
+      <button class="copy copyturn" type="button"><svg viewBox="0 0 14 14"><rect x="4.5" y="4.5" width="8" height="8" rx="1.5"/><path d="M9.5 4.5V2.8A1.3 1.3 0 0 0 8.2 1.5H2.8A1.3 1.3 0 0 0 1.5 2.8v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg> Copy for chat</button>
+      <button class="copy linkturn" type="button"><svg viewBox="0 0 14 14"><path d="M6 8a2.8 2.8 0 0 0 4 0l2-2a2.8 2.8 0 0 0-4-4l-.8.8M8 6a2.8 2.8 0 0 0-4 0L2 8a2.8 2.8 0 0 0 4 4l.8-.8"/></svg> Copy link</button>
+      <span class="ref" title="Reference for this turn">${esc(t.ref || "")}</span></div><dl>
+      <dt>Heard</dt><dd>${esc(t.heard || "—")}</dd>
+      <dt>Reply</dt><dd>${esc(t.say || "—")}</dd>
+      ${contextLines(t).length ? `<dt>Context</dt><dd>${contextLines(t).map(esc).join("<br>")}</dd>` : ""}
+      <dt>Decision</dt><dd>${esc(t.action || "—")}${t.app ? " · " + esc(t.app) : ""}${t.query ? " · " + esc(t.query) : ""}</dd>
+      <dt>Timing</dt><dd class="num">speech ${sec(t.audio_s)} long · upload ${sec(t.upload_s)} · speech to text ${sec(t.stt_s)} · brain ${sec(t.brain_s)} · voice ${sec(t.tts_s)} · total ${sec(t.total_s)}</dd>
+      <dt>Models</dt><dd>${esc(Object.entries(m).map(([k, v]) => `${k} ${String(v).replace(/\.gguf$/, "")}`).join(" · ") || "—")}</dd>
+      <dt>Screen</dt><dd>${esc(t.screen || "—")}</dd>
+      <dt>Recording</dt><dd>${esc(t.clip || "—")}</dd>
+      ${(t.actions || []).length ? `<dt>TV actions</dt><dd>${esc(JSON.stringify(t.actions))}</dd>` : ""}
+    </dl></div>
+  </div>`;
+}
+function renderSessions() {
+  const ss = detail?.sessions || [];
+  let total = 0, out = [];
+  for (const [si, s] of ss.entries()) {
+    const all = s.turns.filter(matches).slice().reverse();
+    if (!all.length) continue;
+    const full = openSess.has(s.start) || filt !== "all" || query;
+    const ts = full ? all : all.slice(0, PER);
+    total += ts.length;
+    if (out.length >= shown) continue;
+    const personas = s.personas.map(p => `<span class="ptile" style="width:22px;height:22px;font-size:11px;background:${pcol(p)}" title="${esc(cap(p))}">${esc(psym(p))}</span>`).join("");
+    out.push(`<div class="panel session" id="sess-${si}"><div class="shead"><h3><a href="${esc(sessLink(s))}" title="Link to this session">${esc(fmtWhen(s.start))} – ${esc(s.end.slice(11, 16))}</a></h3>
+      <span class="key num">${s.n} turns · typical ${sec(s.first.p50)} · ${(s.paths.silence || 0)} silent</span><span style="display:flex;gap:4px;margin-left:auto;align-items:center">${personas}<button class="copy copysess" type="button" data-si="${si}" style="margin-left:8px"><svg viewBox="0 0 14 14"><rect x="4.5" y="4.5" width="8" height="8" rx="1.5"/><path d="M9.5 4.5V2.8A1.3 1.3 0 0 0 8.2 1.5H2.8A1.3 1.3 0 0 0 1.5 2.8v5.4a1.3 1.3 0 0 0 1.3 1.3h1.7"/></svg> Copy session</button></span></div>
+      ${ts.map(turnHTML).join("")}${ts.length < all.length ? `<button class="btn more sessall" type="button" data-s="${esc(s.start)}" style="margin:10px auto 12px">Show all ${all.length} turns</button>` : ""}</div>`);
+  }
+  $("convcount").textContent = total ? `${total} turns${filt !== "all" || query ? " match" : ""}` : "";
+  $("sessions").innerHTML = out.length ? out.join("") + (ss.length > shown ? `<button class="btn more" type="button" id="moresess">Show older sessions</button>` : "")
+    : `<div class="panel empty">${ss.length ? "No turns match this filter." : "No turns logged yet."}</div>`;
+}
+
+/* ---------- interactions ---------- */
+for (const b of document.querySelectorAll(".tab")) b.addEventListener("click", () => {
+  scope = b.dataset.scope; for (const x of document.querySelectorAll(".tab")) x.setAttribute("aria-pressed", x === b);
+  renderHero(snap || {}); renderChart();
+});
+for (const b of document.querySelectorAll(".chip")) b.addEventListener("click", () => {
+  filt = b.dataset.f; for (const x of document.querySelectorAll(".chip")) x.setAttribute("aria-pressed", x === b); renderSessions();
+});
+$("q").addEventListener("input", e => { query = e.target.value.trim().toLowerCase(); renderSessions(); });
+$("pause").addEventListener("click", () => { paused = !paused; $("pause").textContent = paused ? "Resume" : "Pause"; $("pause").setAttribute("aria-pressed", paused); $("livepill").classList.toggle("live", !paused); });
+const audio = $("audio"); let playing = null;
+audio.addEventListener("ended", () => { playing?.classList.remove("on"); playing = null; });
+function select(id, scroll) {
+  selected = id;
+  for (const el of document.querySelectorAll(".turn.sel,#chart .bar.sel")) el.classList.remove("sel");
+  for (const el of document.querySelectorAll(`[data-id="${id}"]`)) el.classList.add("sel");
+  if (scroll) {
+    let el = $("turn-" + id);
+    if (!el) { for (const s of detail?.sessions || []) if (s.turns.some(x => x.id === id)) openSess.add(s.start); filt = "all"; query = ""; $("q").value = ""; for (const x of document.querySelectorAll(".chip")) x.setAttribute("aria-pressed", x.dataset.f === "all"); shown = 999; renderSessions(); el = $("turn-" + id); }
+    el?.scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center"});
+  }
+}
+function onTurnsClick(e) {
+  if (e.target.id === "unshare") { shared = null; $("shared").innerHTML = ""; setHash(""); return; }
+  const ct = e.target.closest(".copyturn, .linkturn");
+  if (ct) {
+    e.stopPropagation();
+    const t = findTurn(Number(ct.closest(".turn").dataset.id)); if (!t) return;
+    if (ct.classList.contains("linkturn")) copyText(turnLink(t), ct, "Link copied");
+    else copyText(turnText(t), ct, "Turn copied. Paste it in chat.");
+    return;
+  }
+  const cs = e.target.closest(".copysess");
+  if (cs) { const ss = detail?.sessions?.[Number(cs.dataset.si)]; if (ss) copyText(sessText(ss), cs, `Session copied (${ss.n} turns)`); return; }
+  const play = e.target.closest(".play");
+  if (play) {
+    e.stopPropagation();
+    if (playing === play) { audio.pause(); play.classList.remove("on"); playing = null; return; }
+    playing?.classList.remove("on"); audio.src = "/api/clip?f=" + encodeURIComponent(play.dataset.clip); audio.play().catch(() => {}); play.classList.add("on"); playing = play; return;
+  }
+  if (e.target.id === "moresess") { shown += 3; renderSessions(); return; }
+  if (e.target.classList.contains("sessall")) { openSess.add(e.target.dataset.s); renderSessions(); return; }
+  if (e.target.closest(".detail")) return;
+  const row = e.target.closest(".turn"); if (!row) return;
+  const id = Number(row.dataset.id), open = row.classList.toggle("open");
+  if (open) openTurns.add(id); else openTurns.delete(id);
+  select(id, false);
+  const t = findTurn(id);
+  setHash(open && t ? "t=" + encodeURIComponent(t.ref) : "");
+}
+for (const id of ["sessions", "shared"]) $(id).addEventListener("click", onTurnsClick);
+for (const id of ["sessions", "shared"]) $(id).addEventListener("keydown", e => { if ((e.key === "Enter" || e.key === " ") && e.target.classList.contains("turn")) { e.preventDefault(); e.target.click(); } });
+const tip = $("tip"), chart = $("chart");
+chart.addEventListener("mousemove", e => {
+  const g = e.target.closest(".bar"); if (!g) { tip.style.display = "none"; return; }
+  const t = allTurns().find(x => x.id === Number(g.dataset.id)); if (!t) return;
+  const p = parts(t);
+  tip.innerHTML = `<b>${esc(t.time.slice(11, 19))} · ${esc(cap(t.persona))}</b><br>${esc(t.heard || "Nothing heard")}<br><span class="mute">${sec(p.fa)} to first audio · speech to text ${sec(p.stt)} · brain ${sec(p.br)} · voice ${sec(p.tts)}</span>`;
+  tip.style.display = "block";
+  const x = Math.min(innerWidth - tip.offsetWidth - 12, e.clientX + 14), y = Math.max(8, e.clientY - tip.offsetHeight - 12);
+  tip.style.left = x + "px"; tip.style.top = y + "px";
+});
+chart.addEventListener("mouseleave", () => tip.style.display = "none");
+chart.addEventListener("click", e => { const g = e.target.closest(".bar"); if (g) { tip.style.display = "none"; select(Number(g.dataset.id), true); } });
+const ro = new ResizeObserver(() => { renderChart(); if (snap) drawSpark(snap.system?.cpu_hist || []); }); ro.observe(chart);
+
+/* ---------- data ---------- */
+let es = null, lastMsg = 0;
+function setLive(ok) {
+  if (!ok) $("health").innerHTML = `<span class="dot down"></span><span>Reconnecting…</span>`;
+}
+function connect() {
+  try { es?.close(); } catch {}
+  es = new EventSource("/api/stream");
+  es.onmessage = ev => { lastMsg = Date.now(); if (paused) return; try { onSnap(JSON.parse(ev.data)); } catch (e) { console.error(e); } };
+  es.onerror = () => { setLive(false); if (es.readyState === EventSource.CLOSED) setTimeout(connect, 3000); };
+}
+// Watchdog: if the stream goes quiet (proxy restart, Pi reboot, laptop sleep), poll and open a fresh stream.
+setInterval(() => {
+  if (Date.now() - lastMsg < 10000) return;
+  fetch("/api/snapshot", {cache: "no-store"}).then(r => r.json()).then(d => { if (d && d.ts && !paused) onSnap(d); }).catch(() => setLive(false));
+  connect(); lastMsg = Date.now() - 5000;
+}, 5000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - lastMsg > 5000) connect(); });
+fetch("/api/snapshot").then(r => r.json()).then(d => { if (d && d.ts) onSnap(d); }).catch(() => {});
+connect();
+}
+</script>
+</body>
+</html>

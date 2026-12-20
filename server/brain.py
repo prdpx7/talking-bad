@@ -87,6 +87,10 @@ TV_TOOLS = ["apps", "search", "volume", "nav", "playback", "web"]
 # the old playback line. Brains trained on the full line (lfm350c6 on) run with BRAIN_LEGACY=0.
 LEGACY_LINES = {"playback": "- pause, play, home, back, power_off (the TV)"}
 LEGACY = os.environ.get("BRAIN_LEGACY", "1") != "0"
+# WEB_ANSWER=snippet (the one-model stack): a web search is answered with the top result's first sentence, read as
+# is. The fine-tuned models cannot summarise results: asked to, they echo snippets or leak their action format.
+WEB_ANSWER = os.environ.get("WEB_ANSWER", "llm")
+SEARCH_ENGINES = os.environ.get("SEARCH_ENGINES", "brave,yahoo,duckduckgo")
 
 
 def tool_line(group: str, legacy: bool | None = None) -> str:
@@ -249,6 +253,35 @@ def check_slots(out: dict, text: str, apps: list[str]) -> dict:
     return out
 
 
+def not_meant(action: str, text: str, last_action: str = "") -> bool:
+    """True when a key press or a jump does not fit the words ("are you up?" -> up, 18 Dec; misheard "say my name"
+    -> seek and "full" -> select, 19 Dec; "Ql right now" -> right, 20 Dec). Then the turn should talk instead."""
+    words = set(re.findall(r"[a-z']+", text.lower())) - FILLER
+    same = bool(last_action) and last_action.split("_")[0] == action.split("_")[0]
+    return ((action in MOVES and not words <= NAV_WORDS) or
+            (action == "select" and not words & SELECT_WORDS) or
+            (action in LEVEL_WORDS and not (words & LEVEL_WORDS[action] or re.search(r"\d", text) or same)) or
+            (action == "seek" and not (words & SEEK_DIR or ((re.search(r"\d", text) or words & SEEK_WORDS)
+                                                             and last_action == "seek"))))
+
+
+GREETING = r"(?:hey|hi|hello|yo|ok|okay|oye|arre|acha|achha|bhai|dude)"
+
+
+def strip_vocative(text: str, name: str) -> str:
+    """The name taken off only where it addresses the character: at the start (after a greeting) or at the end.
+    No surname guessing: "NAME mute, please" must keep "mute" (review, 20 Dec). "Hey NAME, open Netflix" -> "Hey open Netflix"; "Is NAME SURNAME
+    available?" stays whole, so the model hears who was asked about (20 Dec)."""
+    n = re.escape(name)
+    m = re.match(rf"^(\W*(?:{GREETING}\W+)?){n}\b\W*", text, re.I)
+    if m:
+        return (m.group(1) + text[m.end():]).strip(" ,.!?")
+    m = re.search(rf"[\s,]+{n}\W*$", text, re.I)
+    if m:
+        return text[:m.start()].strip(" ,.!?")
+    return text.strip(" ,.!?")
+
+
 class Brain:
     """Persona choice in code; action and reply from the LLM."""
 
@@ -297,7 +330,7 @@ class Brain:
         for name, pid in self.names:  # "I need to talk to NAME": NAME answers, wherever it is in the sentence
             m = re.search(rf"\b(?:talk|speak|chat) (?:to|with) {re.escape(name)}\b|\b(?:get|give|call|switch to|pass (?:me )?to)"
                           rf" (?:me )?{re.escape(name)}\b|\b{re.escape(name)} se baat", t)
-            if m and (best is None or best[3] != pid):
+            if m:
                 self.last = pid
                 return pid, text  # the whole sentence: the called character hears what was asked
         if not best:
@@ -307,8 +340,7 @@ class Brain:
             self.default = pid
             log.info("default persona -> %s", pid)
         self.last = pid
-        rest = re.sub(rf"\b{re.escape(name)}\b\W*", "", text, count=1, flags=re.I).strip(" ,.!?")
-        return pid, rest or text
+        return pid, strip_vocative(text, name) or text
 
     def prompt(self, pid: str, apps: list[str], state: dict, tools: list[str] | None = None) -> str:
         p = self.personas[pid]
@@ -467,6 +499,8 @@ class Brain:
 
     def answer(self, pid: str, question: str, results: list[dict]) -> str:
         """One short in-character spoken answer written from web search results."""
+        if WEB_ANSWER == "snippet":
+            return snippet(results)
         p = self.personas[pid]
         facts = "\n".join(f"- {r.get('title', '')}: {r.get('content', '')[:300]}" for r in results[:5])
         messages = [{"role": "system", "content": f"You speak as {p['prompt']} Answer the user's question in English, "
@@ -574,7 +608,8 @@ class Brain:
         lines = self.personas[pid].get("lines", {})
         key = "nav" if out["action"] in ("select", "up", "down", "left", "right") else out["action"]
         import random
-        out["say"] = random.choice(lines.get(key) or lines.get("open_app") or ["Done."]).format(
+        # actions with no prepared lines of their own (seek, previous, brightness): the short "done" line, as decide()
+        out["say"] = random.choice(lines.get(key) or lines.get("nav") or ["Done."]).format(
             app=out.get("app") or "it", level=out.get("level", 0), query=out.get("query") or "that")
         return out
 
@@ -619,15 +654,8 @@ class Brain:
             messages = [{"role": "system", "content": self.prompt(pid, apps, state)}, *self.examples(pid),
                         *history[-2 * HISTORY:], {"role": "user", "content": text}]
         out = self._ask(messages, schema, 0.2 if self.compact else 0.5)
-        words = set(re.findall(r"[a-z']+", text.lower()))
-        if (out["action"] in MOVES and not words <= NAV_WORDS) or \
-                (out["action"] == "select" and not words & SELECT_WORDS) or \
-                (out["action"] in LEVEL_WORDS and not (words & LEVEL_WORDS[out["action"]] or re.search(r"\d", text)
-                                                       or (self.timeline and self.timeline[-1][3].get("action", "")
-                                                           .split("_")[0] == out["action"].split("_")[0]))) or \
-                (out["action"] == "seek" and not (words & SEEK_DIR or (
-                    (re.search(r"\d", text) or words & SEEK_WORDS) and self.timeline
-                    and self.timeline[-1][3].get("action") == "seek"))):
+        last = self.timeline[-1][3].get("action", "") if self.timeline else ""
+        if not_meant(out["action"], text, last):
             # A key or a jump for a sentence that is not one ("are you up?" -> up, 18 Dec; misheard "say my name"
             # -> seek and "full" -> select, 19 Dec): talk instead.
             log.info("%s for %r: chat instead", out["action"], text)
@@ -725,7 +753,14 @@ MOVES = {"up", "down", "left", "right"}
 NAV_WORDS = MOVES | {"go", "move", "press", "scroll", "the", "one", "two", "three", "once", "twice", "times", "more",
                      "again", "please", "and", "then", "a", "bit", "little", "side", "focus", "upar", "neeche",
                      "niche", "baaye", "daaye", "aur", "ek", "do", "teen", "baar", "thoda", "karo", "kar", "jao", "ok",
-                     "okay", "now", "wala", "wali", "waala", "button", "click", "pe", "par"}
+                     "okay", "now", "wala", "wali", "waala", "button", "click", "pe", "par", "aage", "peeche", "piche",
+                     "upper", "neecha", "daayein", "baayein", "daye", "baye", "menu", "list", "row", "bhar", "times",
+                     "chaar", "char", "paanch", "panch", "chhe", "saat", "aath", "nau", "das", "four", "five", "six",
+                     "seven", "eight", "nine", "ten"}
+# Words that carry no meaning for these checks ("bhai jaldi 5 baar upar jao", "oye thoda sa neeche kar do").
+FILLER = {"oye", "bhai", "yaar", "jaldi", "please", "plz", "pls", "kar", "karo", "kardo", "karde", "do", "de", "dena",
+          "jao", "ja", "chalo", "thoda", "thodi", "sa", "si", "zara", "na", "bas", "ek", "baar", "bar", "aur", "and",
+          "now", "abhi", "just", "hey", "ok", "okay", "arre", "acha", "achha", "the", "a", "to", "ko", "se", "pe"}
 # Apps that take a title by name through an intent (SearchManager.QUERY = the title). Starfish plays the library
 # match; Jellyfin opens its search with the results.
 # select needs a word that means press or choose; seek needs a direction word, or a number or time word
@@ -734,19 +769,21 @@ NAV_WORDS = MOVES | {"go", "move", "press", "scroll", "the", "one", "two", "thre
 # change of the same kind ("more"): "it's raining here" once turned the volume down (19 Dec).
 _DIRECTION = {"increase", "decrease", "raise", "lower", "up", "down", "more", "less", "high", "higher", "low", "lower",
               "kam", "badha", "badhao", "badhai", "zyada", "jyada", "thoda", "aur", "max", "maximum", "min", "minimum",
-              "full", "half", "crank", "turn", "bit", "little", "percent"}
+              "full", "half", "crank", "turn", "bit", "little", "percent", "badao", "bada", "badhayein", "badhaiye",
+              "choti", "chhoti", "chota", "chhota", "kum", "ghatao", "ghata"}
 _SOUND = {"volume", "sound", "awaaz", "aawaz", "awaz", "loud", "louder", "quiet", "quieter", "hear", "soft", "softer",
           "noise", "deafening", "audio", "speaker", "ears", "bass", "tez", "sunai", "sunayi", "sun", "dheere", "dhire",
-          "dheema", "shor", "zor", "kaan"}
+          "dheema", "shor", "zor", "kaan", "avaz", "aawaaz", "awaaj", "awaj", "dheemi", "dheema", "halki", "halka",
+          "shant", "noisy", "suna", "sunai", "bajao", "music", "gaana", "gana"}
 _PICTURE = {"brightness", "bright", "brighter", "dim", "dimmer", "dark", "darker", "light", "screen", "picture", "roshni",
             "chamak", "see", "blinding", "glare", "tightness", "display", "eyes", "andhera", "dikh", "dikhai", "ujala"}
 LEVEL_WORDS = {"volume_up": _SOUND | _DIRECTION, "volume_down": _SOUND | _DIRECTION,
                "brightness_up": _PICTURE | _DIRECTION, "brightness_down": _PICTURE | _DIRECTION}
 SEEK_DIR = {"forward", "forwards", "back", "backward", "backwards", "rewind", "skip", "ahead", "aage", "peeche",
-            "piche", "jump", "fast"}
+            "piche", "jump", "fast", "wapas", "vapas", "reverse"}
 SELECT_WORDS = {"select", "ok", "okay", "click", "choose", "enter", "press", "open", "chala", "chalao", "isko", "ye",
                 "yeh", "wala", "wali", "this", "that", "dabao", "daba", "play", "kholo", "khol", "ise", "use", "screen",
-                "clicker", "button"}
+                "clicker", "button", "confirm", "confirmation", "selection", "haan", "yahi", "yehi"}
 SEEK_WORDS = {"minute", "minutes", "min", "mins", "second", "seconds", "sec", "secs", "hour", "forward", "back",
               "backward", "rewind", "skip", "ahead", "aage", "peeche", "piche", "jump", "fast", "half", "one", "two",
               "three", "four", "five", "ten", "fifteen", "twenty", "thirty", "ek", "do", "teen", "char", "paanch", "das"}
@@ -761,9 +798,26 @@ SEARCH_LINKS = {"JioHotstar": "https://www.hotstar.com/in/explore?search_query={
 TYPE_AFTER_LINK = {"JioHotstar"}  # its link opens the search page without filling the box
 
 
+def snippet(results: list[dict]) -> str:
+    """The first clean sentence of the top results (4 to 30 words), without a leading date ("Oct 19, 2026 ...",
+    "5 hours ago ...") or symbols the voice cannot read. "" if none has one."""
+    for r in results[:3]:
+        t = re.sub(r"\s+", " ", r.get("content") or "").strip()
+        t = re.sub(r"^(?:\w{3,9}\.? \d{1,2}, \d{4}|\d+ (?:seconds?|minutes?|hours?|days?|weeks?) ago)\s*(?:\.\.\.|…|·|-)?\s*",
+                   "", t)
+        t = re.split(r"(?<=[a-z0-9)][.!?])\s", t)[0]
+        t = re.sub(r"[^\w\s.,!?'%-]", "", t).strip(" .,-")
+        words = t.split()
+        if len(words) >= 4 and "..." not in t:
+            return " ".join(words[:30]).rstrip(".,") + "."
+    return ""
+
+
 def web_search(base: str, query: str) -> list[dict]:
-    """Top results from the SearXNG instance (JSON API): title, content, url."""
-    url = f"{base.rstrip('/')}/search?" + urllib.parse.urlencode({"q": query, "format": "json", "language": "en"})
+    """Top results from the SearXNG instance (JSON API): title, content, url. Named engines: SearXNG's default set
+    returned nothing on 20 Dec (DuckDuckGo asked for a CAPTCHA, Google CSE was rate-limited); Brave and Yahoo answered."""
+    url = f"{base.rstrip('/')}/search?" + urllib.parse.urlencode({"q": query, "format": "json", "language": "en",
+                                                                   "engines": SEARCH_ENGINES})
     with urllib.request.urlopen(url, timeout=6) as r:
         return json.loads(r.read()).get("results", [])[:5]
 

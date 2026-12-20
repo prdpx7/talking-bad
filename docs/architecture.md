@@ -76,6 +76,18 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 One Python process (`ThreadingHTTPServer`) plus llama-server processes, as user systemd units:
 `tv-edge` (the server), `tv-brain` (the brain model), `tv-chat` (the chat model).
 
+The stack runs in one of two modes, chosen by a mode file that `tv-chat`, `tv-edge` and the dashboard
+read (a symlink, switched with `stack_mode.sh one|2model` on the Pi; units, script and mode files are in
+`server/pi/`):
+
+- one-model: the one-model brain alone on `tv-chat` (four persona slots), `tv-brain` stopped,
+  `ONEBRAIN_URL` set, `STATEFUL_RULES=0`. A web search is answered with the top result's first clean
+  sentence (`WEB_ANSWER=snippet`): the fine-tuned models cannot summarise results (asked to, they
+  echo snippets or leak their action format). Searches name their engines (`SEARCH_ENGINES`, default
+  Brave, Yahoo, DuckDuckGo): SearXNG's default set returned nothing on 20 Dec.
+- two-model: the 350M brain on `tv-brain` and the chat model on `tv-chat` (`CHAT_URL`). Kept as the
+  one-command rollback, with its own copy of the server code.
+
 A turn:
 
 1. Speech check, then speech-to-text. Silero VAD (onnxruntime, `VAD=<model path>`) counts 32 ms speech
@@ -84,15 +96,31 @@ A turn:
    for silence ("So", "Nah"), so the check runs on the audio (on 109 clips from real use: silent clips had
    at most 1 speech frame, the shortest real word 4). Then Moonshine base, fine-tuned on real turns
    (0.15-0.5 s). Phrases a model invents on silence are dropped.
-2. Persona: the earliest character name in the sentence picks who answers and is removed from
-   the text; "talk to NAME" switches. The character called last keeps answering until another
-   is called (sticky). After a restart, the default persona answers.
-3. Follow-up: "play it", "haan chalao", "play your recommendation" soon after a suggestion
-   become "play <the suggested title>". A filler word alone ("so") is not a follow-up.
+2. Persona: the earliest character name in the sentence picks who answers; "talk to NAME" switches.
+   The character called last keeps answering until another is called (sticky). After a restart, the
+   default persona answers. The name is taken off the text only where it addresses the character
+   (`brain.strip_vocative`): at the start, after an optional greeting ("hey NAME, open Netflix"), or at
+   the end. A name inside the sentence stays, so a question about the character keeps its subject.
+   "talk to NAME ..." passes the whole sentence on.
+3. Follow-up (`follow_up_rule`): soon after a suggestion, a line that asks to play it becomes
+   "play <the suggested title>" before the brain sees it. Three patterns, tried in order:
+   `PLAY_IT` (the whole line is "play it", "haan chalao", "yes", "play your recommendation", with
+   fillers), `PLAY_IT_TAIL` (up to 4 words of lead-in before "play it": "I'm saying alright then, play
+   it", or the same lead-in misheard), `PLAY_RECOMMENDED` (a play word and a garbled "recommended" or
+   "suggested": "the movie which you recommended" heard as "The Movie Vichyra Commanded"). The last two
+   need 10 words or fewer and no negation word (`NOT_PLAY`: "no, don't play it"). The rule runs only
+   within `PICK_TTL_S` (600 s) of a suggestion: a chat reply with "say play <title>", "how about
+   <title>" or "try <title>". A filler word alone ("so") is not a follow-up.
 4. Fast parser (`commands.py`): full-sentence patterns for volume, focus moves, select, home,
-   back, open app, play a known title, seek ("10 minute aage", "go to 45 minutes"),
-   next and previous episode, stop, skip intro, brightness. A negated command ("not on
-   YouTube", "netflix mat kholo") is never taken: it goes to the model. Parsed commands answer
+   back, open app, play a known title, seek ("10 minute aage", "seek 10 minutes forward", "go to 45 minutes"),
+   next and previous episode, stop, skip intro, brightness, and short Hinglish commands the
+   one-model brain missed ("ise kholo" select, "pichle episode pe jao" previous, "awaaz wapas la"
+   unmute, "bahut tez hai" volume down, a bare "forward" a 10 s seek). Each must be the whole
+   sentence: "bahut tez baarish ho rahi hai" is not a volume command. A parsed action with no
+   prepared line of its own (seek, previous) says the character's short "done" line. A negated
+   command ("not on YouTube", "netflix mat kholo") is never taken: it goes to the model. A play whose title refers
+   back to something said earlier ("the one you suggested", "the second one", "wahi wala":
+   `REFERS_BACK`) also goes to the model, which has the conversation. Parsed commands answer
    in 0.2-0.7 s.
 5. Brain: a fine-tuned LFM2.5-350M on llama-server picks one action as compact JSON. A d-pad move it picks
    counts only when every word of the sentence is a move word ("go up", "neeche do baar"); otherwise the turn
@@ -140,17 +168,43 @@ Every turn is saved (audio + JSON) under `TURN_LOG`. Each record has the timings
 decision, the actions, and `models`: the speech-to-text model, `parser` or the brain model
 file, the chat model, the web-answer model, and the voice file with a sha1 prefix (or
 `cached-line`). Model names are read from each llama-server and refreshed every minute.
+Since 20 Dec each record also has `context`, what the brain knew before the turn: the last
+suggestion and its age in seconds (`last_pick`, `pick_age_s`), the follow-up rule that fired
+(`follow_up`), the text the brain got when it differs from what was heard (`brain_in`: name taken
+off, or follow-up rewrite) and the recap of the last 3 turns in its prompt (`recap`). With the
+one-model brain the decision also keeps the model's raw action line (`raw`, first 160 characters),
+so an audit can tell a model error from a server mapping error.
+
+Telemetry page (`server/telemetry.py` + `telemetry.html`, port `TELEMETRY_PORT`, default 8770): live
+system and service metrics, and recent turns grouped into sessions (a 20-minute gap starts a new one).
+Each turn shows its context. Turns and sessions have share links (`#t=REF`, `#s=START`); the reference
+is the recording name or the time. `GET /api/turn?ref=REF` finds a turn in the whole log, so a link
+still opens after the turn leaves the recent list. "Copy for chat" copies a plain-text summary of a
+turn: heard, reply, decision, TV actions, context, the up to 3 turns before it in the same sitting,
+timings, models, recording and link. On plain HTTP the page falls back to the old copy command.
 
 `TEST_HOOKS=1` adds typed input (`X-Text`) and `POST /test/reset` for the benchmark. It is
-never set on the live server.
+never set on the live server. `STATEFUL_RULES` (default 1) switches the server's stateful
+corrections: the follow-up rule, the redirect of questions about people in the characters' lives
+from web search to chat, and the title swaps (an Indian title the user did not ask for, a suggested
+title no installed app has). Test stacks run with `STATEFUL_RULES=0`, so a model is judged on its own.
 
-## One-model brain (built, not live)
+## One-model brain
 
 `server/onebrain.py`, enabled with `ONEBRAIN_URL`: one fine-tuned model writes the action line
 (`chat`, or compact JSON) and the in-character reply in one pass, with one append-only
 conversation per character. Students are distilled from a large teacher on whole evenings and
-measured with `tools/tvbench.py`. None passes the deploy gate yet. Design, data and results:
-`docs/specs/one-model-brain.md`.
+measured with `tools/tvbench.py`. Design, data and results: `docs/specs/one-model-brain.md`.
+one12g runs live in the one-model mode (20 Dec): with the parser above it scores typed 98.1%, voice
+95.7%, false power off 0, and beats the two-model stack on memory (123 vs 118 of 128) and chat first
+audio (1.77 vs 2.53 s p50). It is behind on garbled live clips (89.9% vs 94.9%), a speech-to-text
+gap: on human transcripts it scores 96.0% vs 93.9%.
+
+The fast parser runs first on this path too. The model's action then goes through the same guards as
+the brain path: power off needs an explicit TV-off phrase, and `brain.not_meant()` (shared by both
+paths) turns a key press, select, volume or brightness change or seek that the words do not support
+into a chat turn. A blocked turn says a safe line; the model's reply is still read to its end in the
+background, so the conversation history stays exact.
 
 ## Tools (action groups)
 
@@ -168,13 +222,15 @@ transcribed text. Actions on other machines are fixed scripts.
 
 | Part | Tool | Notes |
 |---|---|---|
-| Speech-to-text | `voice/speech/loop_stt.py` (nightly) | Whisper large-v3-turbo labels real turns; fine-tune; deploy only if the held-out real and Hinglish sets do not get worse |
+| Speech-to-text | `voice/speech/loop_stt.py` (nightly) | Whisper large-v3-turbo labels real turns; the user's own transcripts in `data/speech/human-labels.jsonl` replace Whisper's; clips in any of the three test sets (real, hinglish, live) never enter training; fine-tune; deploy only if the held-out real and Hinglish sets do not get worse. The persona score picks each clip's persona from a fresh state (no sticky persona from the clip before) |
 | Brain | `voice/teacher/distill_brain.py`, `train_brain.py` | teacher-labelled commands; scored on `data/brain/gold.tsv` |
-| Brain gap rows | `voice/teacher/make_gap_rows.py`, `build_brain_set.py` | teacher-written rows for the kinds of turns missed in real use (next episode, seek, "by 10", follow-ups, complaints, can't-do, fillers, app + title), with misheard variants; kept only when the teacher, labelling again without the hint, agrees, and the rule parser does not read a chat row as a command |
+| Brain gap rows | `voice/teacher/make_gap_rows.py`, `build_brain_set.py` | teacher-written rows for the kinds of turns missed in real use (next episode, seek, "by 10", follow-ups, complaints, can't-do, fillers, app + title), with misheard variants; kept only when the teacher, labelling again without the hint, agrees, and the rule parser does not read a chat row as a command. Round 3 (20 Dec) targets one12e misses and shortcuts: select on any screen ("ise kholo", never open_app), too loud without the word volume, leave what is on screen (back, never power off), Hinglish fact questions (web search, never a d-pad move), search in a named app for short names, "put something good on", mood requests (chat suggests one title) and cold ambiguous lines with nothing before them (play, next or ask again; never a title) |
 | Chat model | `voice/teacher/chat_data.py`, `train_onebrain.py --chat-model` | teacher evenings replayed exactly as `chat.py` sees them (system prompt, command turns as notes, "(Facts: ...)" hints); LoRA, loss on chat replies only; scored by the memory and real suites and `tools/tvjudge.py` |
-| One-model students | `voice/teacher/make_evenings.py`, `train_onebrain.py` | teacher-written evenings checked against gold; LoRA, loss on replies only |
+| One-model students | `voice/teacher/make_evenings.py`, `train_onebrain.py` | teacher-written evenings checked against gold; LoRA, loss on replies only. `--focus` makes follow-ups messy ("I'm saying alright then, play it") and adds picks from three suggestions ("play the second one"). `--focus2 VERIFIED MOOD COLD` inserts verified gap rows as command turns, mood requests, cold openers and "what was my last question?" turns |
+| Speech noise in evenings | `voice/teacher/noisy_turns.py` | about 28% of user lines (`--frac`) are spoken by multilingual Chatterbox in English mode, cloned from real household clips of 3-8 s (test-set clips excluded), given room noise (10-25 dB SNR) and a TV-mic band (100 Hz-6 kHz), and transcribed by the live Moonshine model. `train_onebrain.py` gives the model this `heard` text; the gold action and reply stay. Lines a later recall question quotes (facts, the first lines, the turn before "what was my last question?") stay clean, and so do empty transcripts and Chatterbox babble (more than 3 words longer than the line). `--shard k/n` runs several on one GPU; `--merge` joins them |
 | Character voices | `voice/teacher/` (Chatterbox teacher), `voice/piper/` (Piper students) | chosen by Whisper WER and speaker similarity (`voice/piper/judge_voice.py`) |
-| Benchmark | `tools/tvbench.py`, `tools/tvjudge.py` | runs through a test edge server: on the Pi (final gate) or on the PC (`tools/bench_pc.sh`: same model files, llama.cpp on the GPU, speech-to-text, speech check and voices on the CPU at the Pi's package versions). Suites: memory, real, typed actions, audio (older real clips), live (clips from real use with the screen that was showing and earlier turns replayed; gold `none` for silence), rude. Every run appends its models, code version and scores to `data/bench/runs.jsonl`; the edge reports its models at `GET /models` |
+| Benchmark | `tools/tvbench.py`, `tools/tvjudge.py` | runs through a test edge server: on the Pi (final gate) or on the PC (`tools/bench_pc.sh`: same model files, llama.cpp on the GPU, speech-to-text, speech check and voices on the CPU at the Pi's package versions). Suites: memory, real, typed actions, audio (older real clips), live (clips from real use with the screen that was showing and earlier turns replayed; gold `none` for silence), rude. A gold label may list other accepted actions (`alt`), honoured by the audio and live suites. Every run appends its models, code version and scores to `data/bench/runs.jsonl`; the edge reports its models at `GET /models` |
+| Session replay | `tools/replay.py` | replays real sessions from their recordings, in order, through a test edge server (`POST /v2/voice` with `X-Stream: 1`, `/test/reset` before each session; a 10-minute gap starts a session), so the conversation state builds up as it did that evening. Compares the actions with the live log and writes `data/bench/replay-NAME.md` and `.json`. X-TV-State is rebuilt from the logged foreground app only. It refuses the live server's port (8765). Nothing reaches the TV |
 
 The GPU runs one job at a time: training, or one batch-generation server, never both.
 
