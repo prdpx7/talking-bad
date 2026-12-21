@@ -101,6 +101,13 @@ A turn:
    for silence ("So", "Nah"), so the check runs on the audio (on 109 clips from real use: silent clips had
    at most 1 speech frame, the shortest real word 4). Then Moonshine base, fine-tuned on real turns
    (0.15-0.5 s). Phrases a model invents on silence are dropped.
+   Early speech-to-text (`EARLY_STT=0.3`, live since 21 Dec): the speech check runs on the upload as it
+   arrives (same 512-sample frames, so the same count). Once speech is followed by 0.3 s of quiet,
+   speech-to-text starts in the background on the audio so far plus 0.8 s of silence (`EARLY_STT_PAD`),
+   while the TV still waits for its own 700 ms of quiet. If more speech arrives, that result is dropped and
+   speech-to-text runs on the whole clip, so a pause mid-sentence never cuts the user off. Without the
+   padding the live model misread more (100 real turns: 30.1% -> 32.9% word errors); with it 30.6%. Pi,
+   same 100 turns uploaded in real time: end of upload to words p50 0.33 -> 0.01 s, p90 0.54 -> 0.27 s.
 2. Persona: the earliest character name in the sentence picks who answers; "talk to NAME" switches.
    The character called last keeps answering until another is called (sticky). After a restart, the
    default persona answers. The name is taken off the text only where it addresses the character
@@ -269,7 +276,8 @@ transcribed text. Actions on other machines are fixed scripts.
 | Speech noise in evenings | `voice/teacher/noisy_turns.py` | about 28% of user lines (`--frac`) are spoken by multilingual Chatterbox in English mode, cloned from real household clips of 3-8 s (test-set clips excluded), given room noise (10-25 dB SNR) and a TV-mic band (100 Hz-6 kHz), and transcribed by the live Moonshine model. `train_onebrain.py` gives the model this `heard` text; the gold action and reply stay. Lines a later recall question quotes (facts, the first lines, the turn before "what was my last question?") stay clean, and so do empty transcripts and Chatterbox babble (more than 3 words longer than the line). `--shard k/n` runs several on one GPU; `--merge` joins them |
 | Character voices | `voice/teacher/` (Chatterbox teacher), `voice/piper/` (Piper students) | chosen by Whisper WER and speaker similarity (`voice/piper/judge_voice.py`) |
 | Benchmark | `tools/tvbench.py`, `tools/tvjudge.py` | runs through a test edge server: on the Pi (final gate) or on the PC (`tools/bench_pc.sh`: same model files, llama.cpp on the GPU, speech-to-text, speech check and voices on the CPU at the Pi's package versions). Suites: memory, real, typed actions, audio (older real clips), live (clips from real use with the screen that was showing and earlier turns replayed; gold `none` for silence), rude. A gold label may list other accepted actions (`alt`), honoured by the audio and live suites. Every run appends its models, code version and scores to `data/bench/runs.jsonl`; the edge reports its models at `GET /models` |
-| Session replay | `tools/replay.py` | replays real sessions from their recordings, in order, through a test edge server (`POST /v2/voice` with `X-Stream: 1`, `/test/reset` before each session; a 10-minute gap starts a session), so the conversation state builds up as it did that evening. Compares the actions with the live log and writes `data/bench/replay-NAME.md` and `.json`. X-TV-State is rebuilt from the logged foreground app only. It refuses the live server's port (8765). Nothing reaches the TV |
+| Session replay | `tools/replay.py` | replays real sessions from their recordings, in order, through a test edge server (`POST /v2/voice` with `X-Stream: 1`, `/test/reset` before each session; a 10-minute gap starts a session), so the conversation state builds up as it did that evening. Compares the actions with the live log and writes `data/bench/replay-NAME.md` and `.json`. X-TV-State is rebuilt from the logged foreground app only. It refuses the live server's port (8765). Nothing reaches the TV. `--pace` uploads in real time (20 ms chunks), as the TV does |
+| Early speech-to-text A/B | `tools/early_stt_ab.py` | uploads each clip twice in real time to a test edge server, early speech-to-text off and on (`X-Early-STT`, `X-Early-Pad`), and the server answers right after speech-to-text (`X-STT-Only`, test servers only), so the brain and voices are not timed |
 
 The GPU runs one job at a time: training, or one batch-generation server, never both.
 

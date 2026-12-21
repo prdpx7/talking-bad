@@ -58,15 +58,30 @@ def pcm(path: Path) -> bytes:
         return w.readframes(w.getnframes())
 
 
+PACE = False  # --pace: send the audio in 20 ms chunks at the speed it was spoken, as the TV app does
+
+
+def paced(body: bytes, end: list):
+    """The upload as the TV sends it: 20 ms chunks in real time; end[0] = when the last chunk went out."""
+    start = time.time()
+    for i in range(0, len(body), 640):
+        wait = start + i / 32000 - time.time()
+        if wait > 0:
+            time.sleep(wait)
+        yield body[i:i + 640]
+    end.append(time.time())
+
+
 def post(url: str, body: bytes, headers: dict, timeout: float = 120) -> tuple[list[dict], float]:
     """The reply's JSON lines and the seconds from the end of the upload to the first line."""
-    req = urllib.request.Request(url, data=body, headers=headers)
+    end: list = []
+    req = urllib.request.Request(url, data=paced(body, end) if PACE else body, headers=headers)
     t0 = time.time()
     lines, first = [], None
     with urllib.request.urlopen(req, timeout=timeout) as r:
         for raw in r:
             if raw.strip():
-                first = first if first is not None else time.time() - t0
+                first = first if first is not None else time.time() - (end[0] if end else t0)
                 lines.append(json.loads(raw))
     return lines, first or 0.0
 
@@ -80,7 +95,8 @@ def replay_turn(edge: str, r: dict) -> dict:
     head = lines[0] if lines else {}
     say = " ".join(x.get("voice", {}).get("text", "") for x in lines).strip()
     return {"heard": head.get("heard", ""), "persona": head.get("persona", ""), "actions": head.get("actions", []),
-            "decision": head.get("decision", {}), "say": say, "first_s": round(first, 2)}
+            "decision": head.get("decision", {}), "say": say, "first_s": round(first, 2),
+            "timing": head.get("timing", {})}
 
 
 def describe(action: str, query: str, say: str) -> str:
@@ -101,7 +117,10 @@ def main() -> int:
     ap.add_argument("--around", action="append", default=[], help="a turn reference; its whole session is replayed")
     ap.add_argument("--recent", type=int, default=6, help="also replay this many of the latest sessions")
     ap.add_argument("--min-turns", type=int, default=4, help="skip shorter sessions in --recent")
+    ap.add_argument("--pace", action="store_true", help="upload in real time (20 ms chunks), as the TV does")
     a = ap.parse_args()
+    global PACE
+    PACE = a.pace
     if a.edge.rstrip("/").endswith(":8765"):
         sys.exit("refusing to replay into the live server")
     edge = a.edge.rstrip("/")

@@ -302,8 +302,9 @@ PICK_TTL_S = 600  # "play it" after a suggestion means the suggested title for t
 GREETING = re.compile(r"\b(hi|hello|hey|yo|what'?s up|whats up|sup|kya haal|kaise ho|kaisa hai|namaste|what'?s going on)\b", re.I)
 
 
-def read_chunked(rfile) -> bytes:
-    """Chunked request body (the TV streams while the user speaks); a hang-up returns what arrived."""
+def read_chunked(rfile, on_chunk=None) -> bytes:
+    """Chunked request body (the TV streams while the user speaks); a hang-up returns what arrived.
+    `on_chunk(body)` runs after each chunk, with everything received so far."""
     body = bytearray()
     while True:
         line = rfile.readline()
@@ -315,6 +316,8 @@ def read_chunked(rfile) -> bytes:
             return bytes(body)
         body += rfile.read(size)
         rfile.readline()
+        if on_chunk is not None:
+            on_chunk(body)
 
 
 LOG_DIR = Path(os.environ.get("TURN_LOG", "turns"))
@@ -418,6 +421,38 @@ class SpeechCheck:
     def silent(self, pcm: bytes) -> bool:
         return self.frames(pcm) < self.MIN_FRAMES
 
+    def stream(self) -> "SpeechStream":
+        return SpeechStream(self.s)
+
+
+class SpeechStream:
+    """The speech check run on the upload as it arrives: the same 512-sample frames from the start of the clip
+    as SpeechCheck.frames, so the speech frame count is identical."""
+
+    def __init__(self, session):
+        import numpy as np
+        self.s, self.np = session, np
+        self.state, self.ctx = np.zeros((2, 1, 128), np.float32), np.zeros(64, np.float32)
+        self.sr = np.array(16000, np.int64)
+        self.done = 0          # samples already checked
+        self.speech = 0        # speech frames so far
+        self.last = -1         # index of the last speech frame
+
+    def feed(self, body: bytes) -> int:
+        """Check every whole frame in `body` not checked yet; returns the number of frames checked so far."""
+        np = self.np
+        n = len(body) // 2
+        while self.done + 512 <= n:
+            x = np.frombuffer(body, dtype=np.int16, count=512, offset=self.done * 2).astype(np.float32) / 32768
+            p, self.state = self.s.run(None, {"input": np.concatenate([self.ctx, x])[None], "state": self.state,
+                                              "sr": self.sr})
+            self.ctx = x[448:]
+            if p[0][0] > 0.5:
+                self.speech += 1
+                self.last = self.done // 512
+            self.done += 512
+        return self.done // 512
+
 
 class Voices:
     """Each persona's cloned voice: prepared lines come pre-rendered from the GPU (voice/teacher/render_lines.py,
@@ -520,6 +555,45 @@ def main():
         if vad is not None and vad.silent(pcm):
             return None
         return stt(pcm)
+
+    # Early speech-to-text (EARLY_STT=<seconds>, 0 or unset = off): the speech check runs on the upload as it
+    # arrives, and once speech is followed by that much quiet, speech-to-text starts in the background while
+    # the TV still waits for its own end of speech (700 ms of quiet). Speech after that point drops the early
+    # result and speech-to-text runs again on the whole clip, so a pause mid-sentence never cuts the user off.
+    # The early clip ends sooner after the last word than a full one, and the live model then misreads more
+    # (100 real turns, 21 Dec: word errors 30.1% -> 32.9%); EARLY_STT_PAD seconds of silence after it bring it
+    # back to the full clip's level (30.6%; 72 held-out live clips 22.0% -> 21.4%).
+    early_stt_s = float(os.environ.get("EARLY_STT") or 0) if vad is not None else 0.0
+    early_pad_s = float(os.environ.get("EARLY_STT_PAD") or 0.8)
+    early_pool = ThreadPoolExecutor(max_workers=2)
+    log.info("early speech-to-text: %s", f"after {early_stt_s} s of quiet" if early_stt_s else "off")
+
+    class EarlyHear:
+        """Fed each chunk of the upload (read_chunked's on_chunk); result() gives the words at the end."""
+
+        def __init__(self, quiet_s: float, pad_s: float):
+            self.vad, self.fut, self.key, self.quiet_s = vad.stream(), None, None, quiet_s
+            self.pad = b"\0" * (int(pad_s * 16000) * 2)
+
+        def __call__(self, body: bytes) -> None:
+            frames = self.vad.feed(body)
+            v = self.vad
+            if v.speech < SpeechCheck.MIN_FRAMES or v.last == self.key:
+                return
+            if (frames - 1 - v.last) * 0.032 < self.quiet_s or (self.fut is not None and not self.fut.done()):
+                return
+            self.key = v.last
+            self.fut = early_pool.submit(stt, bytes(body[:frames * 1024]) + self.pad)
+
+        def result(self, pcm: bytes) -> tuple[str | None, str]:
+            """(words or None for silence, how: early = the background result, redo = speech came after it,
+            late = never started)."""
+            self.vad.feed(pcm)
+            if self.vad.speech < SpeechCheck.MIN_FRAMES:
+                return None, "silent"
+            if self.fut is not None and self.key == self.vad.last:
+                return self.fut.result(), "early"
+            return stt(pcm), "redo" if self.fut is not None else "late"
 
     def nothing_heard(persona: dict) -> dict:
         return {"action": "none", "app": "", "level": 0, "query": "", "say": random_line(persona, "none")}
@@ -825,8 +899,14 @@ def main():
 
         def _voice_v2(self):
             t0 = time.time()
+            quiet_s, pad_s = early_stt_s, early_pad_s
+            if TEST_HOOKS and self.headers.get("X-Early-STT") is not None:  # A/B timing: per request, 0 = off
+                quiet_s = float(self.headers["X-Early-STT"])
+                pad_s = float(self.headers.get("X-Early-Pad", pad_s))
+            early = EarlyHear(quiet_s, pad_s) if quiet_s and vad is not None and not (
+                TEST_HOOKS and self.headers.get("X-Text") is not None) else None
             if "chunked" in self.headers.get("Transfer-Encoding", ""):
-                pcm = read_chunked(self.rfile)
+                pcm = read_chunked(self.rfile, early)
             else:
                 pcm = self.rfile.read(int(self.headers.get("Content-Length", 0)))
             if not pcm:
@@ -843,8 +923,17 @@ def main():
                      "media": tv_state.get("media") or {}}
             t1 = time.time()
             typed = self.headers.get("X-Text") if TEST_HOOKS else None
-            heard = urllib.parse.unquote(typed) if typed is not None else hear(pcm)
+            early_how = ""
+            if typed is not None:
+                heard = urllib.parse.unquote(typed)
+            elif early is not None:
+                heard, early_how = early.result(pcm)
+            else:
+                heard = hear(pcm)
             t2 = time.time()
+            if TEST_HOOKS and self.headers.get("X-STT-Only"):  # timing tests: words only, no brain, no voice
+                return self._send(200, json.dumps({"heard": heard, "early_stt": early_how, "stt_s": round(t2 - t1, 3),
+                                                   "upload_s": round(t1 - t0, 3)}).encode(), "application/json")
             silence, heard = heard is None, heard or ""
             pid, text = mind.pick_persona(heard)
             persona = mind.personas[pid]
@@ -1071,7 +1160,7 @@ def main():
                 import base64
                 first = {"heard": heard, "persona": pid, "actions": actions,
                          "voice": {"text": d["say"], "format": "wav", "audio": base64.b64encode(wav).decode()},
-                         "timing": {"stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
+                         "timing": {"early_stt": early_how, "stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
                                     "tts_s": round(t4 - t3, 2)}}
                 if TEST_HOOKS:
                     first["decision"] = {k: v for k, v in d.items() if k != "say"}
@@ -1093,6 +1182,8 @@ def main():
                     "upload_s": round(t1 - t0, 2), "stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
                     "tts_s": round(t4 - t3, 2), "heard": heard, "persona": pid, "decision": d, "actions": actions,
                     "screen": state["screen"], "cached_voice": voices.cached(pid, d["say"]), "context": ctx}
+            if early_how:
+                turn["early_stt"] = early_how
             turn["models"] = models_used(d, typed, pid, turn["cached_voice"])
             turn["first_audio_s"] = round(t4 - t1, 2)  # end of upload to the first spoken audio ready
             turn["total_s"] = round(time.time() - t1, 2)
@@ -1103,7 +1194,7 @@ def main():
             import base64
             body = json.dumps({"heard": heard, "persona": pid, "actions": actions,
                                "voice": {"text": d["say"], "format": "wav", "audio": base64.b64encode(wav).decode()},
-                               "timing": {"stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
+                               "timing": {"early_stt": early_how, "stt_s": round(t2 - t1, 2), "brain_s": round(t3 - t2, 2),
                                           "tts_s": round(t4 - t3, 2)}}, ensure_ascii=False).encode()
             self._send(200, body, "application/json")
 
