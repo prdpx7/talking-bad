@@ -241,7 +241,7 @@ def audio(edge: str) -> list[dict]:
         with wave.open(str(REPO / g["clip"])) as w:
             pcm = w.readframes(w.getnframes())
         reset(edge)
-        r = turn(edge, g["text"], None) if ORACLE else turn(edge, None, pcm)
+        r = turn(edge, said(g), None) if ORACLE or TEXTS else turn(edge, None, pcm)
         gold = {k: g.get(k, "") for k in ("action", "app", "query")} | {"alt": g.get("alt", [])}
         ok = action_ok(gold, r.get("decision") or {}) if g.get("action") else None
         out.append({"clip": g["clip"], "text": g["text"], "heard": r.get("heard"), "gold": gold,
@@ -261,7 +261,7 @@ def live(edge: str) -> list[dict]:
         reset(edge)
         for h in g.get("history", []):  # the turns before it, typed
             turn(edge, h, None, state)
-        r = turn(edge, g["text"], None, state) if ORACLE else turn(edge, None, pcm, state)
+        r = turn(edge, said(g), None, state) if ORACLE or TEXTS else turn(edge, None, pcm, state)
         gold = {k: g.get(k, "") for k in ("action", "app", "query")} | {"alt": g.get("alt", [])}
         ok = action_ok(gold, r.get("decision") or {})
         out.append({"clip": g["clip"], "text": g["text"], "heard": r.get("heard"), "gold": gold,
@@ -338,6 +338,12 @@ def record(a, s: dict, stack: dict) -> None:
 
 
 ORACLE = False  # --oracle
+TEXTS: dict = {}  # --texts: clip -> transcript from another speech-to-text model
+
+
+def said(g: dict) -> str:
+    """The text a typed turn sends: another model's transcript of the clip (--texts), else the human one."""
+    return TEXTS.get(g["clip"], g["text"]) if TEXTS else g["text"]
 
 
 def main():
@@ -349,12 +355,17 @@ def main():
     ap.add_argument("--suites", default="memory,real,actions,audio,live,rude")
     ap.add_argument("--oracle", action="store_true", help="audio and live suites: send the human transcript as text "
                     "instead of the clip (separates speech-to-text errors from brain errors)")
+    ap.add_argument("--texts", default="", help="JSON {clip: transcript}: audio and live suites send that model's "
+                    "transcript as text, to score a speech-to-text model that is not on the edge server")
     ap.add_argument("--evenings", type=int, default=20)
     ap.add_argument("--where", default="pi", help="pi or pc-gpu: where the stack ran (for the run record)")
     ap.add_argument("--note", default="", help="what this run tests (for the run record)")
     a = ap.parse_args()
-    global ORACLE
+    global ORACLE, TEXTS
     ORACLE = a.oracle
+    if a.texts:
+        with open(a.texts) as f:
+            TEXTS = json.load(f)
     cfg = tomllib.load(open(REPO / "data" / "personas.toml", "rb"))
     res = {}
     for suite in a.suites.split(","):

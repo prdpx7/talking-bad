@@ -35,3 +35,6 @@ unsloth_compiled_cache/
 
 # Local explainer page that names the characters used at home (no character names in tracked files)
 docs/pipeline.html
+
+# Moonshine v2 fine-tune workspace: environment, caches, checkpoints, exports, logs
+voice/moonv2/
