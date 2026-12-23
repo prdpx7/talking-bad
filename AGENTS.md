@@ -12,7 +12,8 @@ Local voice assistant for Android TV. Four parts:
 - `voice/teacher/`: teacher voice model (Chatterbox). Python 3.11, uv, CUDA 13.2.
 
 If `data/STATUS.md` exists, read it first: it has the current state of local work.
-Then read `docs/architecture.md` (how it works and why). `docs/remote-audio.md` explains how
+Then read `docs/architecture.md` (how it works and why). `docs/setup.md` installs the stack,
+`docs/training.md` trains each model and `docs/telemetry.md` explains the dashboard. `docs/remote-audio.md` explains how
 the remote mic works; `docs/roadmap.md` lists what is planned.
 
 Docs layout:

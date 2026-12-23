@@ -80,6 +80,8 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 
 One Python process (`ThreadingHTTPServer`) plus llama-server processes, as user systemd units:
 `tv-edge` (the server), `tv-brain` (the brain model), `tv-chat` (the chat model).
+Its Python packages are in `server/requirements-edge.txt` (numpy, onnxruntime, tokenizers, piper-tts).
+Install steps: `docs/setup.md`; training each model: `docs/training.md`; the dashboard: `docs/telemetry.md`.
 
 The stack runs in one of two modes, chosen by a mode file that `tv-chat`, `tv-edge` and the dashboard
 read (a symlink, switched with `stack_mode.sh one|2model` on the Pi; units, script and mode files are in

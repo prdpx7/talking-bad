@@ -1,0 +1,5 @@
+# Edge server (server/edge_server.py) on the Pi: versions running on the live Pi, Dec 2026
+numpy>=2.4
+onnxruntime>=1.32
+tokenizers>=0.23
+piper-tts>=1.9

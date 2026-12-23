@@ -51,29 +51,45 @@ command and about 2-3 s for a model reply. Details, decisions and numbers: `docs
 
 ## Setup
 
-You need: a Google TV or Android TV with network debugging on, a Raspberry Pi 5 (or any Linux box) on the
-same network, `adb`, a JDK and the Android SDK (build-tools and one platform) on your computer.
+`docs/setup.md` covers each step and ends each step with a check. In short:
 
-1. Characters: `cp server/personas.example.toml data/personas.toml` and edit names, lines and voices, or
-   start from a pack in `characters/`.
-2. Models: the server needs a speech-to-text model (Moonshine ONNX), a GGUF model for llama.cpp, a speech
-   check model (Silero VAD) and Piper voices. None are in the repo. `voice/` holds the scripts that train
-   ours; `docs/architecture.md` lists what each part expects.
-3. Pi stack: copy `server/` to the Pi, create a venv with `server/requirements.txt`, and install the units
-   from `server/pi/` (see `server/pi/README.md`; paths assume `~/homelab/tv-voice-edge`, change them to
-   yours).
+1. Server. Use a Raspberry Pi 5 or any Linux computer. Copy `server/`, install
+   `server/requirements-edge.txt` with uv, build `llama-server` from llama.cpp, and install the systemd user
+   units from `server/pi/`.
+2. Models. The server needs a Moonshine speech-to-text model in ONNX, the brain as a GGUF file, the Silero
+   VAD speech check and Piper voices. The repository has none of them. `docs/training.md` shows how to
+   train each one.
+3. Characters. Run `cp server/personas.example.toml personas.toml` and edit the names, voices and
+   services. Or start from a pack in `characters/`.
 4. TV app:
 
    ```sh
    adb connect <tv-address>:5555
    android/build.sh assistant
    tools/tv-assistant.sh install
-   tools/tv-assistant.sh server http://<pi-address>:8765
-   tools/tv-assistant.sh enable
+   tools/tv-assistant.sh server http://<server-address>:8765
+   tools/tv-assistant.sh enable          # to undo: tools/tv-assistant.sh restore
    ```
 
-   `enable` makes the app the TV's assistant and turns on its accessibility service (it presses the
-   service on Google TV title pages). To go back to Google Assistant: `tools/tv-assistant.sh restore`.
+5. Telemetry. Open `http://<server-address>:8770`. `docs/telemetry.md` explains the page.
+
+![Telemetry page with demo turns](docs/images/telemetry-overview.png)
+
+`server/app.py`, `server/Dockerfile`, `compose.yml` and `download_models.sh` are the first prototype. It
+sent adb commands from the server and used sherpa-onnx. These files are kept for reference and are not
+tested with the current stack.
+
+## Documentation
+
+| Doc | What it covers |
+|---|---|
+| `docs/setup.md` | The server, models, characters and TV app, with checks and troubleshooting. |
+| `docs/training.md` | How to train speech-to-text, the brain, the voices and the fixed lines, with the gates and deploy steps. |
+| `docs/telemetry.md` | The telemetry page, with screenshots. |
+| `docs/architecture.md` | How the system works, each decision and the measured numbers. |
+| `docs/explainer.html` | A long explainer. It covers the ideas behind each part and the progress since the first day. |
+| `docs/remote-audio.md` | How the remote's mic reaches the assistant app. |
+| `AGENTS.md` | Rules and commands for coding agents that work in this repository. |
 
 ## Privacy
 
