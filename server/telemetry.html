@@ -285,7 +285,7 @@ const openSess = new Set(), openTurns = new Set(), PER = 12;
 /* ---------- live snapshot ---------- */
 function renderHealth(d) {
   const svcs = (d.services || []).filter(s => s.id !== "tv-telemetry");
-  const up = svcs.filter(s => s.health_ok && s.pid).length;
+  const up = svcs.filter(s => s.up).length;
   const el = $("health");
   const cls = d.overall === "ok" ? "" : d.overall === "degraded" ? "warn" : "down";
   el.innerHTML = `<span class="dot ${cls}"></span><span>${d.overall === "ok" ? "All services up" : `${up} of ${svcs.length} services up`}</span>`;
@@ -329,7 +329,7 @@ function renderModels(d) {
 }
 function renderServices(d) {
   const rows = (d.services || []).map(s => {
-    const ok = s.health_ok && s.pid, cls = ok ? "" : s.active === "active" ? "warn" : "down";
+    const ok = s.up, cls = ok ? "" : s.active === "active" ? "warn" : "down";
     const cpu = Math.min(100, s.cpu_pct || 0);
     return `<div class="svc"><span class="dot ${cls}"></span><div><div class="name">${esc(s.label)} <span class="dim num">:${esc(s.port)}</span></div>
       <div class="meta">${esc(s.role)}</div></div><div class="r num">up ${esc(dur(s.uptime_s))}${s.restarts ? `<br>${s.restarts} restarts` : ""}${s.health_ms != null && ok ? `<br>${Math.round(s.health_ms)} ms` : ""}</div>

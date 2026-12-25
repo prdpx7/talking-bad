@@ -226,7 +226,7 @@ def _systemd_user_show(units: list[str]) -> dict[str, dict]:
         return out
     try:
         res = subprocess.run(
-            ["systemctl", "--user", "show", *units, "-p", "Id,ActiveState,SubState,MainPID,NRestarts"],
+            ["systemctl", "--user", "show", *units, "-p", "Id,LoadState,ActiveState,SubState,MainPID,NRestarts"],
             capture_output=True, text=True, timeout=2.5, check=False,
         )
     except Exception:  # noqa: BLE001
@@ -236,6 +236,7 @@ def _systemd_user_show(units: list[str]) -> dict[str, dict]:
         if not line.strip():
             if cur.get("Id"):
                 out[cur["Id"]] = {
+                    "loaded": cur.get("LoadState") == "loaded",
                     "active": cur.get("ActiveState", "unknown"),
                     "sub": cur.get("SubState", ""),
                     "pid": int(cur["MainPID"]) if cur.get("MainPID", "").isdigit() else 0,
@@ -602,6 +603,8 @@ class Collector:
                 "health_ok": ok,
                 "health_ms": hms,
                 "health_msg": hmsg,
+                # Without a systemd unit (scripts/serve.sh) the health endpoint alone says it is up.
+                "up": ok and bool(pid or not sd.get("loaded")),
             })
 
         # Top other processes (so user can see what else on Pi competes for CPU/RAM)
@@ -635,7 +638,7 @@ class Collector:
 
         # Overall stack health
         core_svcs = [x for x in svc_out if x["id"] in ("tv-edge", "tv-brain", "tv-chat")]
-        up_count = sum(1 for x in core_svcs if x["health_ok"] and x["pid"])
+        up_count = sum(1 for x in core_svcs if x["up"])
         overall = "ok" if up_count == len(core_svcs) else ("degraded" if up_count > 0 else "down")
 
         payload = {
