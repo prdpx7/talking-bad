@@ -1,0 +1,7 @@
+[Unit]
+Description=talking-bad nightly speech-to-text loop (real turns -> teacher labels -> fine-tune -> gate -> deploy)
+
+[Service]
+Type=oneshot
+# Set the path to your checkout.
+ExecStart=%h/talking-bad/loop/nightly.sh

@@ -1,0 +1,9 @@
+[Unit]
+Description=Run the talking-bad nightly loop at 03:30 (or at the next boot if the computer was off)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
