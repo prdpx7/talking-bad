@@ -1,20 +1,22 @@
 # talking-bad
 
 A local voice assistant for Google TV with characters. It replaces Google Assistant on the remote's mic
-button: you talk to a character ("Max, put on something funny"), it answers in its own voice and works
-the TV for you. Speech recognition, the language model and speech output run on a Raspberry Pi 5 on your
-network. A PC with a GPU is only needed to train models and voices.
+button. You talk to a character ("Max, put on something funny"), and it answers in its own voice and
+controls the TV. Speech-to-text, the language model and speech output run on a Raspberry Pi 5 on your
+network. Training models and voices needs a computer with an NVIDIA GPU.
 
 ![The Talking Bad app on the TV: the mic button opens Talking Bad, with Google Assistant as the other choice](docs/images/tv-app.png)
 
 ## What it does
 
-- Opens apps, searches and opens titles in the service you pay for (Netflix, Prime Video, ...), volume,
-  playback, navigation, picture settings, and web questions through your own SearXNG.
-- Recommends titles: asks what you are in the mood for, then picks one of that genre that your services
-  carry. "Play it" opens it through Google TV's own title page, step by step on screen.
-- Small talk, jokes and memory of the evening, in character. Each character keeps its own conversation.
-- Hinglish (Hindi and English mixed) as well as English.
+- Opens apps, and finds and opens titles in the services you subscribe to, such as Netflix and Prime
+  Video.
+- Controls volume, playback, navigation and picture settings.
+- Answers web questions through your own SearXNG instance.
+- Recommends a title in the genre you ask for, from the services you have. "Play it" opens the title
+  through Google TV's own title page.
+- Makes small talk and remembers the evening. Each character keeps its own conversation.
+- Understands English and Hinglish, which mixes Hindi and English.
 
 ## How it works
 
@@ -22,15 +24,16 @@ network. A PC with a GPU is only needed to train models and voices.
 remote mic button
   -> TV app (the TV's default assistant): records the remote mic, streams 16 kHz PCM + screen state
   -> edge server on the Pi (server/edge_server.py)
-       speech check (Silero VAD) -> speech-to-text (Moonshine, fine-tuned, ONNX)
+       speech check (Silero VAD) -> speech-to-text (Moonshine, ONNX)
        -> fast parser for clear commands (server/commands.py), else a fine-tuned small LLM
           on llama.cpp that writes the action and the character's reply in one pass
        -> reply audio: a pre-rendered clip in the character's voice, or a small Piper voice
   -> TV app plays the reply as it streams and carries out the actions itself
 ```
 
-Measured on a Raspberry Pi 5 (16 GB) with a Sony Google TV: first audio about 0.2-0.8 s for a parsed
-command and about 2-3 s for a model reply. Details, decisions and numbers: `docs/architecture.md`.
+On a Raspberry Pi 5 with 16 GB and a Sony Google TV, the first reply audio starts 0.2 to 0.8 s after
+you stop speaking for a parsed command, and 2 to 3 s for a model reply. `docs/architecture.md` has the
+design decisions and measurements.
 
 ## Repository layout
 
@@ -53,53 +56,53 @@ command and about 2-3 s for a model reply. Details, decisions and numbers: `docs
 | `tools/` | TV setup over adb, the listen page for approving audio, recording prompts |
 | `docs/` | Setup, training, the improve loop, telemetry, architecture. `docs/explainer.html` explains the whole system |
 | `archive/prototype/` | The first prototype (adb from the server, sherpa-onnx). Kept for reference, not tested |
-| `data/`, `models/` | Your data, recordings and models. Never tracked by git |
+| `data/`, `models/` | Your data, recordings and models (gitignored) |
 
 ## Quick start
 
-On a Raspberry Pi 5 or any Linux computer, with [uv](https://docs.astral.sh/uv/) and the Hugging Face CLI
-(`uv tool install huggingface_hub`):
+The server runs on a Raspberry Pi 5 or any Linux computer. It needs git, cmake, ninja, a C++ compiler,
+[uv](https://docs.astral.sh/uv/) and the Hugging Face CLI (`uv tool install huggingface_hub`).
 
 ```sh
 git clone https://github.com/prdpx7/talking-bad.git && cd talking-bad
-scripts/serve.sh setup        # Python environment for the server, CPU build of llama-server (~10 min on a Pi 5)
-scripts/download.sh           # brain, speech-to-text, speech check and a stock voice from Hugging Face
-scripts/serve.sh              # edge server :8765, telemetry :8770; Ctrl-C stops all
+scripts/serve.sh setup        # Python venv and a CPU build of llama.cpp, about 10 min on a Pi 5
+scripts/download.sh           # models from Hugging Face
+scripts/serve.sh              # edge server on port 8765, telemetry on port 8770
 ```
 
-Then install the TV app (Android SDK build tools and adb on any computer):
+To install the TV app, turn on network debugging on the TV. You need adb and the Android SDK build tools.
 
 ```sh
 adb connect <tv-address>:5555
 android/build.sh assistant
 tools/tv-assistant.sh install
 tools/tv-assistant.sh server http://<server-address>:8765
-tools/tv-assistant.sh enable          # to undo: tools/tv-assistant.sh restore
+tools/tv-assistant.sh enable
 ```
 
-Press the remote's mic button and talk to Max or Ada. Open `http://<server-address>:8770` for the
-telemetry page (`docs/telemetry.md`).
+Press the mic button and say "Max, open YouTube". The telemetry page is at
+`http://<server-address>:8770`, described in `docs/telemetry.md`.
 
 ![Telemetry page with demo turns](docs/images/telemetry-overview.png)
 
-The models on Hugging Face:
+`scripts/download.sh` gets these models:
 
-| Part | Repository | Notes |
+| Part | Source | Notes |
 |---|---|---|
-| Brain | `prdpx7/talking-bad-brain-lfm2.5-1.2b-gguf` | LFM2.5-1.2B fine-tune, Q4_0 for the Pi. Trained with the breaking-bad pack. |
-| Speech-to-text | `prdpx7/talking-bad-stt-moonshine-base-onnx` | Stock Moonshine base in ONNX. English only until you fine-tune it on your turns. |
-| Speech check | Silero VAD (GitHub) | |
-| Voices | `rhasspy/piper-voices` | A stock English voice for every character until you train your own. |
+| Brain | Hugging Face `prdpx7/talking-bad`, folder `brain/` | LFM2.5-1.2B fine-tune, Q4_0 for the Pi. Trained with the breaking-bad pack. |
+| Speech-to-text | Hugging Face `prdpx7/talking-bad`, folder `stt/` | Stock Moonshine base in ONNX. English only until you fine-tune it on your turns. |
+| Voices | Hugging Face `rhasspy/piper-voices` | One stock English voice for every character. No character voices are published. `tts/` in `prdpx7/talking-bad` has the steps to train your own. |
+| Speech check | Silero VAD v6.2.1 from GitHub | |
 
-To use your own characters, run `cp server/personas.example.toml data/personas.toml` and edit it, or start
-from a pack in `characters/`. For a server that starts on boot, follow `docs/setup.md` (systemd units).
+Characters are defined in `data/personas.toml`. Start from `server/personas.example.toml` or from a pack
+in `characters/`. To run the server as systemd services that start on boot, follow `docs/setup.md`.
 
 ## Make it yours
 
 | Goal | Guide |
 |---|---|
-| Better recognition of your voices, names and Hinglish | `docs/improve.md`: record a test set, then the nightly loop fine-tunes on your real turns and keeps a model only when it wins |
-| Character voices | `docs/training.md`, "Character voices": a teacher voice, a Piper voice for the Pi, a judge |
+| Better recognition of your voices, names and Hinglish | `docs/improve.md`. You record a test set. A nightly job fine-tunes speech-to-text on your real turns and deploys the new model only if it scores better. |
+| Character voices | `docs/training.md`, "Character voices" |
 | New characters or actions for the brain | `docs/training.md`, "Brain" |
 | Measure a change | `bench/tvbench.py` against a test server: typed, audio, live clips, memory |
 
@@ -107,28 +110,29 @@ from a pack in `characters/`. For a server that starts on boot, follow `docs/set
 
 | Doc | What it covers |
 |---|---|
-| `docs/setup.md` | The server, models, characters and TV app, with checks and troubleshooting. |
-| `docs/training.md` | How to train speech-to-text, the brain, the voices and the fixed lines, with the gates and deploy steps. |
-| `docs/improve.md` | How the assistant learns from real use: test sets, the nightly speech-to-text loop, failed-turn mining. |
-| `docs/telemetry.md` | The telemetry page, with screenshots. |
-| `docs/architecture.md` | How the system works, each decision and the measured numbers. |
-| `docs/explainer.html` | A long explainer. It covers the ideas behind each part and the progress since the first day. |
-| `docs/remote-audio.md` | How the remote's mic reaches the assistant app. |
-| `AGENTS.md` | Rules and commands for coding agents that work in this repository. |
+| `docs/setup.md` | Installing the server, models, characters and TV app, and troubleshooting. |
+| `docs/training.md` | Training speech-to-text, the brain and the voices, the quality gates and deployment. |
+| `docs/improve.md` | Improving the models with real use: test sets, the nightly speech-to-text loop and finding failed turns. |
+| `docs/telemetry.md` | The telemetry page. |
+| `docs/architecture.md` | Design decisions and measured numbers. |
+| `docs/explainer.html` | A long explainer of the ideas behind each part and how the project developed. |
+| `docs/remote-audio.md` | How the remote's mic audio reaches the app. |
+| `AGENTS.md` | Rules and commands for coding agents. |
 
 ## Privacy
 
-Turns are handled on your network. Outside calls: title lookups send the title text to the JustWatch
-catalogue, web questions go to your own SearXNG, and opening a title uses Google TV's search on the TV.
-Recordings and turn logs stay in the server's `TURN_LOG` folder.
+Speech, recordings and turn logs stay on your network, in the server's `TURN_LOG` folder. Three things
+leave the server. Title lookups send the title text to JustWatch. Web questions go to your SearXNG
+instance. Opening a title uses Google TV's own search on the TV.
 
 ## Voices
 
-Only use recordings you have the rights to use, and do not publish voice models or datasets of real
-people or copyrighted characters without permission. The repository ships no voices, recordings or show
-material. The character packs are fan-made text (names, persona prompts and lines written for this
-project); they are not affiliated with or endorsed by the shows' rights holders.
+Use only recordings you have the rights to use. Do not publish voice models or datasets of real people or
+copyrighted characters without permission. The repository and the Hugging Face repo contain no voices,
+recordings or show material. The character packs are fan-made text: names, persona prompts and lines
+written for this project. They are not affiliated with or endorsed by the shows' rights holders.
 
 ## License
 
-MIT. Dependencies have their own licenses; `piper-tts` is GPL-3.0.
+The code is MIT. Dependencies have their own licenses, and `piper-tts` is GPL-3.0. The brain model is
+under the LFM Open License v1.0, and the speech-to-text model is MIT.

@@ -1,19 +1,18 @@
 # Improve it with real use
 
-The models on Hugging Face are a starting point. The assistant gets better when it learns from your own
-turns: your voices, your room, your characters' names and the way your household mixes Hindi and English.
-On the author's TV, fine-tuning speech-to-text on real turns took the word error rate on 99 live clips
-from 35.7% (stock Moonshine base) to 22.2%.
+The Hugging Face models are a starting point. Training on your own turns adapts them to your voices,
+your room, your characters' names and how your household mixes Hindi and English. On the author's TV,
+fine-tuning speech-to-text on real turns cut the word error rate on 99 live clips from 35.7% (stock
+Moonshine base) to 22.2%.
 
-There are two loops. Speech-to-text runs on its own every night. The brain loop finds failed turns
-for you, and you train on them when there are enough.
+Speech-to-text retrains itself every night. The brain loop finds failed turns; you decide when to train on
+them.
 
 ## What the server records
 
 Every turn goes to the edge server's `TURN_LOG` folder (`turns/` with `scripts/serve.sh`):
 `turns.jsonl` has one line per turn (what was heard, the action, the reply, the timings), and a folder
-per day has the recordings, about 100 KB a turn. The telemetry page reads the same folder. Nothing leaves
-your network.
+per day has the recordings, about 100 KB a turn. The telemetry page reads the same folder.
 
 ## 1. Make your test sets first
 
@@ -54,15 +53,14 @@ cat > data/local.env <<'EOF'
 PI_HOST=<user>@<server-address>     # ssh target of the server
 PI_DIR=<stack folder on the server, relative to its home>
 EOF
-cd train && uv sync                 # the training environment (CUDA)
-cd .. && loop/nightly.sh            # one run now; read data/loop/<date>.md
+cd train && uv sync
+cd .. && loop/nightly.sh            # one run now
 ```
 
-Run it every night with a systemd user timer: copy `loop/tv-voice-nightly.service` and
-`loop/tv-voice-nightly.timer` to `~/.config/systemd/user/`, set the checkout path in the service (default `~/talking-bad`), then
-`systemctl --user enable --now tv-voice-nightly.timer`.
+To run it nightly, install `loop/tv-voice-nightly.service` and `.timer` as systemd user units (the service
+assumes the checkout is at `~/talking-bad`).
 
-**Current limit:** the loop fine-tunes a PyTorch checkpoint in `data/speech/models/<name>`, named in
+Limit: the loop fine-tunes a PyTorch checkpoint in `data/speech/models/<name>`, named in
 `data/speech/LIVE.txt`, and it needs `data/speech/manifest.jsonl` to exist. The Hugging Face download is
 the ONNX export only. To start from it, train a first model with "Speech-to-text" in `docs/training.md`
 (`make_corpus.py`, `make_realuse.py`, `train_moonshine.py`), then write its name to `LIVE.txt`.
@@ -70,7 +68,7 @@ Making the loop start from the stock model by itself is planned.
 
 ## 3. The brain: find failed turns, then train on them
 
-The brain does not retrain every night: a brain run takes longer and needs a look at what failed.
+The brain is not retrained nightly: a run takes longer, and someone should read what failed first.
 
 1. Find failed turns, with no hand labels:
 
@@ -89,7 +87,7 @@ The brain does not retrain every night: a brain run takes longer and needs a loo
 4. Gate it on a test server with `bench/tvbench.py`, and deploy it only if it is no worse than the live
    brain on every suite.
 
-## Rules that keep it honest
+## Rules
 
 - Give every run a new name and keep its results; compare with the live model on the same sets.
 - Report speech-to-text and brain errors apart: `bench/tvbench.py --oracle` replaces the audio with your

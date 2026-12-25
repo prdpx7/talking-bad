@@ -5,16 +5,14 @@
 #   scripts/download.sh brain      one part only: brain | stt | vad | voice
 #
 # Needs the Hugging Face CLI: `uv tool install huggingface_hub` gives `hf`.
-# Pin another release with BRAIN_REV / STT_REV (Hugging Face tags: v1, v2, ...).
+# HF_REV picks another release of the Hugging Face repo (tags v1, v2, ...).
 set -e
 R=$(cd "$(dirname "$0")/.." && pwd)
 cd "$R"
 
-BRAIN_REPO=${BRAIN_REPO:-prdpx7/talking-bad-brain-lfm2.5-1.2b-gguf}
-BRAIN_REV=${BRAIN_REV:-v1}
+HF_REPO=${HF_REPO:-prdpx7/talking-bad}   # brain/, stt/ and tts/ (notes only)
+HF_REV=${HF_REV:-v1}
 BRAIN_FILE=${BRAIN_FILE:-talking-bad-brain-1.2b-q4_0.gguf}   # or -q8_0.gguf on a computer with more memory
-STT_REPO=${STT_REPO:-prdpx7/talking-bad-stt-moonshine-base-onnx}
-STT_REV=${STT_REV:-v1}
 VAD_URL=https://github.com/snakers4/silero-vad/raw/v6.2.1/src/silero_vad/data/silero_vad.onnx
 PIPER_VOICE=en/en_US/lessac/medium/en_US-lessac-medium   # stock voice from rhasspy/piper-voices
 
@@ -24,13 +22,19 @@ need_hf() {
 
 brain() {
   need_hf
-  hf download "$BRAIN_REPO" "$BRAIN_FILE" --revision "$BRAIN_REV" --local-dir models/brain
+  hf download "$HF_REPO" "brain/$BRAIN_FILE" --revision "$HF_REV" --local-dir models
   echo "brain: models/brain/$BRAIN_FILE"
 }
 
 stt() {
   need_hf
-  hf download "$STT_REPO" --revision "$STT_REV" --local-dir models/moon-live --exclude "*.md" --exclude ".gitattributes"
+  # Keep a model that is already there: the nightly loop may have put a fine-tune in models/moon-live.
+  if [ -s models/moon-live/encoder.onnx ]; then echo "speech-to-text: models/moon-live/ already present"; return; fi
+  # The repo folder is stt/; the server and the nightly loop use models/moon-live.
+  hf download "$HF_REPO" --include "stt/*" --revision "$HF_REV" --local-dir models/.stt-download
+  mkdir -p models/moon-live
+  mv models/.stt-download/stt/* models/moon-live/
+  rm -rf models/.stt-download
   echo "speech-to-text: models/moon-live/"
 }
 

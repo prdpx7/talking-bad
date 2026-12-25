@@ -3,10 +3,8 @@
 This guide sets up the voice server, its models, the TV app and the telemetry page. The server runs on a
 Raspberry Pi 5 or on any Linux computer. To train your own models, see `docs/training.md`.
 
-To try it first, the README's quick start runs everything from the checkout with `scripts/serve.sh`.
-This guide sets up a server that starts on boot with systemd user units.
-
-Each step ends with a check. Do not go on until the check passes.
+For a quick try, the README's quick start runs everything from the checkout with `scripts/serve.sh`.
+This guide sets up a server that starts on boot (systemd user units). Each step ends with a check.
 
 ## What you need
 
@@ -51,8 +49,8 @@ Check: `llama.cpp/build/bin/llama-server --version` prints a version.
 
 ## 3. Models
 
-The repository has no model files. `scripts/download.sh` gets them from Hugging Face. It needs the
-Hugging Face CLI: `uv tool install huggingface_hub`.
+`scripts/download.sh` gets the models from Hugging Face (needs the `hf` CLI:
+`uv tool install huggingface_hub`).
 
 ```sh
 cd ~/talking-bad && scripts/download.sh            # writes models/ and voices/ in the checkout
@@ -61,13 +59,13 @@ cp -r models voices ~/homelab/tv-voice-edge/
 
 | File or folder | What it is | Source |
 |---|---|---|
-| `models/brain/talking-bad-brain-1.2b-q4_0.gguf` | The brain. One small LLM writes the action and the character's reply. | `prdpx7/talking-bad-brain-lfm2.5-1.2b-gguf`. Or train your own: "Brain" in `docs/training.md`. |
-| `models/moon-live/` | Speech-to-text: Moonshine in ONNX (`encoder.onnx`, `decoder.onnx`, `tokenizer.json`). | `prdpx7/talking-bad-stt-moonshine-base-onnx`, stock Moonshine base. Fine-tune it on your turns: `docs/improve.md`. |
+| `models/brain/talking-bad-brain-1.2b-q4_0.gguf` | The brain. One small LLM writes the action and the character's reply. | `brain/` in `prdpx7/talking-bad`. Or train your own: "Brain" in `docs/training.md`. |
+| `models/moon-live/` | Speech-to-text: Moonshine in ONNX (`encoder.onnx`, `decoder.onnx`, `tokenizer.json`). | `stt/` in `prdpx7/talking-bad`, stock Moonshine base. Fine-tune it on your turns: `docs/improve.md`. |
 | `models/vad/silero_vad.onnx` | The speech check. It tells whether a clip has speech. | Silero VAD v6.2.1 from GitHub. |
 | `voices/<persona>.onnx` and `.onnx.json` | The character voices, made with Piper. | Stock `en_US-lessac-medium` from `rhasspy/piper-voices`, copied for Max and Ada. Train your own: "Character voices" in `docs/training.md`. |
 | `voice-cache/` | Optional. Fixed lines such as "YouTube, coming up.", rendered ahead of time in the character voices. | `train/voice/render_lines.py` on the GPU computer, then copy `data/voice-cache/` here. |
 
-`BRAIN_REV` and `STT_REV` pick another release (Hugging Face tags `v1`, `v2`, ...).
+`HF_REV` picks another release (Hugging Face tags `v1`, `v2`, ...).
 `BRAIN_FILE=talking-bad-brain-1.2b-q8_0.gguf` gets the larger brain.
 
 Check: `scripts/serve.sh check` prints `all models present`.
@@ -159,8 +157,7 @@ On Sony TVs, the assistant can also change brightness and picture mode and turn 
 Check: press the mic button on the remote and say "<character name>, open YouTube". A small pill shows on
 screen, the character answers, and YouTube opens. The turn also shows on the telemetry page.
 
-The app also has a screen in the TV's apps row. Open Talking Bad there to choose what the mic button
-opens, Talking Bad or Google Assistant, with the arrows and OK.
+The app's screen in the TV's apps row switches the mic button between Talking Bad and Google Assistant.
 
 ![The Talking Bad app screen on the TV](images/tv-app.png)
 

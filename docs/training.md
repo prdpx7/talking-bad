@@ -172,12 +172,12 @@ uses the reference clip alone.
    It writes `data/piper/<name>/wavs/` and `metadata.csv` from the character's own replies and lines.
 2. Drop clips that Whisper cannot read back (Chatterbox sometimes garbles one):
    `uv run voice/clean_set.py <name> --max-cer 0.1`.
-3. Train: `train/voice/train_voice.sh <name> 600`. It fine-tunes from the lessac checkpoint and resumes when
+3. Train: `voice/train_voice.sh <name> 600`. It fine-tunes from the lessac checkpoint and resumes when
    run again. It writes `data/piper/<name>/<name>.onnx` and `<name>.onnx.json`.
-4. Gate: `uv run voice/judge_voice.py <name> data/piper/<name>/<name>.onnx` scores how well Whisper
+4. Gate: `uv run voice/judge_voice.py <name> ../data/piper/<name>/<name>.onnx` scores how well Whisper
    understands the voice and how close it sounds to the teacher. Give it several checkpoints to pick the
    best one.
-5. Listen before it goes live: `python3 train/voice/make_listen_set.py <name>` builds clips and
+5. Listen before it goes live, from the repository root: `python3 train/voice/make_listen_set.py <name>` builds clips and
    `python3 tools/listen_server.py --host 0.0.0.0` serves them as a web page.
 
 ### On the Pi: run it

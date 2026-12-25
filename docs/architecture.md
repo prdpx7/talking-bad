@@ -292,9 +292,9 @@ The GPU runs one job at a time: training, or one batch-generation server, never 
 
 | Piece | Where | Notes |
 |---|---|---|
-| Brain | Hugging Face `prdpx7/talking-bad-brain-lfm2.5-1.2b-gguf` | Q4_0 and Q8_0 GGUF, tag per release (`v1` = one12g). `general.name` is set to the release name, not the run name. LFM Open License v1.0 with the base model's `LICENSE` |
-| Speech-to-text | Hugging Face `prdpx7/talking-bad-stt-moonshine-base-onnx` | stock Moonshine base, exported by `train/stt/export_moonshine.py`. The live fine-tune is not published: it was trained on household voices. Stock 35.7% WER on the 99 live clips, live fine-tune 22.2% (ONNX, PC CPU) |
-| Speech check, voices | Silero VAD v6.2.1 (GitHub), `rhasspy/piper-voices` | trained character voices are never published (real actors) |
+| Brain | Hugging Face `prdpx7/talking-bad`, `brain/` | Q4_0 and Q8_0 GGUF, tag per release (`v1` = one12g). `general.name` is set to the release name, not the run name. LFM Open License v1.0 with the base model's `LICENSE` |
+| Speech-to-text | Hugging Face `prdpx7/talking-bad`, `stt/` | stock Moonshine base, exported by `train/stt/export_moonshine.py`. The live fine-tune is not published: it was trained on household voices. Stock 35.7% WER on the 99 live clips, live fine-tune 22.2% (ONNX, PC CPU) |
+| Speech check, voices | Silero VAD v6.2.1 (GitHub), `rhasspy/piper-voices` | `tts/` in the Hugging Face repo has only the steps to train voices. The trained character voices are not published: they are cloned from real actors |
 | Download and run | `scripts/download.sh`, `scripts/serve.sh` | `hf download` with a pinned `--revision`; `serve.sh` runs llama-server, the edge server and telemetry from the checkout, the same settings as the Pi's one-model mode. It stops llama-server with INT and the Python servers with TERM (background jobs of `sh` ignore INT) |
 | Server packages | `server/requirements-edge.txt` | `tokenizers<1`: 1.0 removed `Tokenizer.decode`, which `server/moonshine_onnx.py` uses |
 
