@@ -1,6 +1,6 @@
 """Brain of the voice assistant, without speech models: tools, prompt, LLM call, rule shortcuts,
 text clean-up, slot checks, web search and TV actions over adb. Shared by the GPU server
-(voice/teacher/live_server.py) and the CPU server for the Pi.
+(train/voice/live_server.py) and the CPU server for the Pi.
 """
 
 import json

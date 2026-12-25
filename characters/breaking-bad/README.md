@@ -8,7 +8,7 @@ Fan-made and non-commercial. Not affiliated with or endorsed by Sony Pictures Te
 are written for this project; a few catchphrases are the characters' own.
 
 No voices are included. Each persona's `piper` path points at a Piper voice you train yourself, and lines can be
-pre-rendered with a teacher voice (`voice/teacher/render_lines.py`). Only train on recordings you have the right
+pre-rendered with a teacher voice (`train/voice/render_lines.py`). Only train on recordings you have the right
 to use, and do not publish voice models of real actors.
 
 Use it:

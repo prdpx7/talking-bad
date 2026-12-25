@@ -3,6 +3,15 @@
 /models/
 /server/models/
 
+# Runtime folders of scripts/serve.sh and scripts/download.sh
+/voices/
+/voice-cache/
+/turns/
+/slots/
+/llama.cpp/
+/.venv-server/
+/where-cache.json
+
 # Build output and environments
 android/*/build/
 .venv/
@@ -20,7 +29,7 @@ __pycache__/
 *.apk
 
 # Third-party code cloned by setup scripts
-voice/*/third_party/
+train/*/third_party/
 
 # Downloaded Android libraries and on-device models
 android/*/libs/
@@ -36,5 +45,5 @@ unsloth_compiled_cache/
 # Local explainer page that names the characters used at home (no character names in tracked files)
 docs/pipeline.html
 
-# Moonshine v2 fine-tune workspace: environment, caches, checkpoints, exports, logs
-voice/moonv2/
+# Moonshine v2 fine-tune workspace (train/stt/v2): environment, caches, checkpoints, exports, logs
+train/stt/v2/

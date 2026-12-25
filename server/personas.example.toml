@@ -1,7 +1,7 @@
 # Example character config. Copy it to data/personas.toml (or point TV_CONFIG at your copy) and edit.
 # Every key the edge server reads is here. Lines are spoken by the character; {app}, {query} and {level}
 # are filled in by the server. Lines without placeholders can be pre-rendered in the character's own voice
-# (voice/teacher/render_lines.py) and are then played from the voice cache instead of the small Piper voice.
+# (train/voice/render_lines.py) and are then played from the voice cache instead of the small Piper voice.
 
 search_url = "http://127.0.0.1:8888"   # a SearXNG instance for web questions ("" turns web search off)
 default = "max"                        # the character that answers until another one is named

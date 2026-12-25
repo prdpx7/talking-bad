@@ -8,7 +8,7 @@ One fine-tuned small model per turn writes:
 The conversation is append-only per persona: a fixed system prompt (cached in a slot file), then user and assistant
 turns. Each user turn starts with the TV state in brackets, so the fixed prefix never changes.
 
-Training data (voice/teacher/make_evenings.py) and the edge server both build prompts here, so the model sees in
+Training data (train/brain/make_evenings.py) and the edge server both build prompts here, so the model sees in
 training exactly what it sees on the Pi.
 """
 

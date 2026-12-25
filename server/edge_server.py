@@ -13,7 +13,7 @@ fine-tuned LLM on llama-server, slot checks) -> web search or an adb action on t
 The TV's address is the address the request came from.
 
 Environment:
-  MOONSHINE    folder of a Moonshine ONNX export (voice/speech/export_moonshine.py): the speech-to-text,
+  MOONSHINE    folder of a Moonshine ONNX export (train/stt/export_moonshine.py): the speech-to-text,
                about 0.3 s per command on a Pi 5. Unset: use the whisper.cpp server below.
   WHISPER_URL  whisper.cpp server, default http://127.0.0.1:8181
   LLM_URL      llama-server with the fine-tuned brain, default http://127.0.0.1:8282/v1
@@ -21,13 +21,13 @@ Environment:
                A request with header X-Stream: 1 gets NDJSON: the usual reply first, then {"voice": ...} lines,
                one per further sentence, each sent as soon as it is spoken.
   WHERE_CACHE  where.py title lookups (default where-cache.json)
-  VOICE_CACHE  pre-rendered character lines (voice/teacher/render_lines.py); a persona sets `piper = "path.onnx"`
-               for its own trained voice (voice/piper/train_voice.sh). There is no generic voice.
+  VOICE_CACHE  pre-rendered character lines (train/voice/render_lines.py); a persona sets `piper = "path.onnx"`
+               for its own trained voice (train/voice/train_voice.sh). There is no generic voice.
   TURN_LOG     folder that keeps every turn (audio + decision), default ./turns
   TV_CONFIG    personas.toml (personas, tools, search_url)
   COLLECT_DIR  prompts.jsonl in, collect.jsonl + clips/ out, default TURN_LOG/../collect
   PORT         default 8765
-  TEST_HOOKS   1: benchmark hooks (tools/tvbench.py): header X-Text replaces speech-to-text, POST /test/reset
+  TEST_HOOKS   1: benchmark hooks (bench/tvbench.py): header X-Text replaces speech-to-text, POST /test/reset
                forgets the conversation. Never set on the live server.
 """
 
@@ -455,7 +455,7 @@ class SpeechStream:
 
 
 class Voices:
-    """Each persona's cloned voice: prepared lines come pre-rendered from the GPU (voice/teacher/render_lines.py,
+    """Each persona's cloned voice: prepared lines come pre-rendered from the GPU (train/voice/render_lines.py,
     folder VOICE_CACHE); other text uses the persona's own Piper voice (trained on its cloned voice). Never a
     generic voice: without one, free text is shown on the TV but not spoken."""
 

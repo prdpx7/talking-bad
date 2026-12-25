@@ -1,4 +1,4 @@
-"""Moonshine speech-to-text on CPU with onnxruntime (no PyTorch). Models from voice/speech/export_moonshine.py.
+"""Moonshine speech-to-text on CPU with onnxruntime (no PyTorch). Models from train/stt/export_moonshine.py.
 
   stt = Moonshine("models/moon-base", int8=True); stt(audio_float32_16k) -> text
 """

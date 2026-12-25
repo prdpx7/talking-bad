@@ -3,7 +3,7 @@
 Strict on purpose: the whole sentence must be a known command form ("volume kam karo", "3 baar neeche",
 "Netflix kholo", "play Dune on Prime"). Anything else, even one unknown word, returns None and goes to the
 LLM. Precision matters more than coverage: a miss costs ~1 s of LLM time, a wrong action costs the user.
-Scored by tools/eval_commands.py on the gold set (data/brain/gold.tsv): every accepted row must be right.
+Scored by bench/eval_commands.py on the gold set (data/brain/gold.tsv): every accepted row must be right.
 """
 import re
 

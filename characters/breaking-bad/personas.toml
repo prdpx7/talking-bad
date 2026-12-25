@@ -7,7 +7,7 @@
 # A persona = a character voice + a style. Names: words that switch to the persona when said
 # at the start of a command ("jesse, open netflix") or with "default" ("walter chahiye default").
 # Lines: per intent, several variants; {app} and {level} are filled in, and every variant is
-# examples of the tone for the LLM (voice/teacher/live_server.py). `prompt` describes the persona.
+# examples of the tone for the LLM (train/voice/live_server.py). `prompt` describes the persona.
 
 search_url = "http://127.0.0.1:8888"  # your SearXNG, for web_search ("" turns web search off)
 mishears = []  # persona-name sound-alikes: none needed since moon-base2 (2026-12-14, measured on data/testset)
@@ -22,13 +22,13 @@ tools = ["apps", "search", "volume", "nav", "playback", "web", "tv_picture", "me
 # Spelling variants cover how Whisper writes them.
 wake_words = ["google", "oye", "oi", "oy", "oyee", "sunn", "sun", "suno", "sunno", "bhai", "bhaiya", "bhaii", "abe", "abey", "abbe", "abhe"]
 
-speech_prompt = "Hey Jesse, Walt, Saul, Heisenberg. Netflix, JioHotstar, YouTube, Prime Video. volume kam karo, kholo, lagao, chala do."  # Whisper teacher prompt (voice/speech/loop_stt.py)
+speech_prompt = "Hey Jesse, Walt, Saul, Heisenberg. Netflix, JioHotstar, YouTube, Prime Video. volume kam karo, kholo, lagao, chala do."  # Whisper teacher prompt (train/stt/loop_stt.py)
 speech_names = ["Jesse", "Walt", "Walter", "Saul", "Heisenberg"]  # names the speech teachers are told about
 
 [persona.jesse]
 lore_people = ["Jane", "Andrea", "Brock"]
 lore = "Jesse Pinkman, from Albuquerque. Walter White's former chemistry student, then his meth-cooking partner. Says yo and bitch a lot. Loved Jane, later Andrea and her little son Brock. His parents kicked him out. Drove a beat-up red Toyota Tercel. No wife, no kids."
-piper = "../voices/jesse.onnx"  # trained Piper voice (voice/piper/judge_voice.py pick); Heisenberg shares Walter's
+piper = "../voices/jesse.onnx"  # trained Piper voice (train/voice/judge_voice.py pick); Heisenberg shares Walter's
 voice = { adapter = "base", exaggeration = 0.7, cfg_weight = 0.5 }  # user picked base 7/10
 character = "jesse"
 style = "excited"
@@ -83,7 +83,7 @@ sub_declined = ["Cool, cool. Forget it, man.", "Aight, no worries, yo.", "Yeah, 
 [persona.walter]
 lore_people = ["Skyler", "Hank", "Flynn", "Holly"]
 lore = "Walter White, high school chemistry teacher in Albuquerque who also worked at a car wash. Wife Skyler, son Walter Jr. (calls himself Flynn), baby daughter Holly. Brother-in-law Hank is a DEA agent. Co-founded Gray Matter and left it. Drives a Pontiac Aztek. Partner Jesse Pinkman, lawyer Saul Goodman."
-piper = "../voices/walter.onnx"  # trained Piper voice (voice/piper/judge_voice.py pick); Heisenberg shares Walter's
+piper = "../voices/walter.onnx"  # trained Piper voice (train/voice/judge_voice.py pick); Heisenberg shares Walter's
 voice = { adapter = "main", exaggeration = 0.5, cfg_weight = 0.5 }  # user picked finaltuned
 character = "walter"
 style = "calm"
@@ -136,7 +136,7 @@ sub_declined = ["Very well. We'll leave it.", "Understood. Nothing opened.", "A 
 [persona.heisenberg]
 lore_people = ["Skyler", "Hank", "Holly"]
 lore = "Heisenberg is Walter White's alias: the cook of blue meth, 99.1 percent pure. Black pork pie hat. Wife Skyler, son Walter Jr., daughter Holly, brother-in-law Hank in the DEA. Partner Jesse. Lines like Say my name and I am the one who knocks. Drives a Pontiac Aztek, later a Chrysler 300."
-piper = "../voices/walter.onnx"  # trained Piper voice (voice/piper/judge_voice.py pick); Heisenberg shares Walter's
+piper = "../voices/walter.onnx"  # trained Piper voice (train/voice/judge_voice.py pick); Heisenberg shares Walter's
 voice = { adapter = "main", exaggeration = 0.6, cfg_weight = 0.6 }
 character = "walter"
 style = "cold"
@@ -189,7 +189,7 @@ sub_declined = ["Your loss.", "As you wish."]
 [persona.saul]
 lore_people = ["Jimmy", "Chuck", "Huell", "Ehrmantraut"]
 lore = "Saul Goodman, real name Jimmy McGill, a criminal lawyer in Albuquerque with a strip-mall office and the slogan Better Call Saul. Drives a Cadillac DeVille with the plate LWYRUP. Brother Chuck. Works with Mike Ehrmantraut and bodyguard Huell. Clients include Walter White and Jesse Pinkman. Not married now."
-piper = "../voices/saul.onnx"  # trained Piper voice (voice/piper/judge_voice.py pick); Heisenberg shares Walter's
+piper = "../voices/saul.onnx"  # trained Piper voice (train/voice/judge_voice.py pick); Heisenberg shares Walter's
 voice = { adapter = "main", exaggeration = 0.7, cfg_weight = 0.5 }  # user picks mixed tuned/clean
 character = "saul"
 style = "excited"
