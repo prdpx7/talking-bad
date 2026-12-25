@@ -48,7 +48,7 @@ def _load() -> dict:
 
 def _fetch(q: str, timeout: float) -> list[dict]:
     body = json.dumps({"query": QUERY, "variables": {"q": q, "c": COUNTRY}}).encode()
-    req = urllib.request.Request(API, body, {"Content-Type": "application/json", "User-Agent": "tv-voice"})
+    req = urllib.request.Request(API, body, {"Content-Type": "application/json", "User-Agent": "talking-bad"})
     data = json.loads(urllib.request.urlopen(req, timeout=timeout).read())
     out = []
     for e in data["data"]["popularTitles"]["edges"]:

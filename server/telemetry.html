@@ -284,7 +284,7 @@ const openSess = new Set(), openTurns = new Set(), PER = 12;
 
 /* ---------- live snapshot ---------- */
 function renderHealth(d) {
-  const svcs = (d.services || []).filter(s => s.id !== "tv-telemetry");
+  const svcs = (d.services || []).filter(s => s.id !== "talking-bad-telemetry");
   const up = svcs.filter(s => s.up).length;
   const el = $("health");
   const cls = d.overall === "ok" ? "" : d.overall === "degraded" ? "warn" : "down";

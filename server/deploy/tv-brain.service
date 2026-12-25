@@ -1,8 +1,0 @@
-[Unit]
-Description=tv-voice brain (llama-server, compact LFM2.5-350M fine-tune)
-[Service]
-WorkingDirectory=%h/homelab/tv-voice-edge
-ExecStart=%h/homelab/tv-voice-edge/llama.cpp/build/bin/llama-server -m models/brain/lfm350c6b-Q4_K_M.gguf --host 127.0.0.1 --port 8282 -t 4 -np 1 -c 2048 --slot-save-path %h/homelab/tv-voice-edge/slots
-Restart=on-failure
-[Install]
-WantedBy=default.target

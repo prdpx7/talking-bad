@@ -365,7 +365,7 @@ Google TV's search goes through Google's assistant, and sometimes the assistant 
 </ul>
 
 <h3 id="processes">Processes and modes</h3>
-<p>The stack runs as systemd user units. <code>tv-edge</code> is the edge server on port 8765. <code>tv-chat</code> is llama-server with the language model on port 8284. <code>tv-telemetry</code> is the dashboard on port 8770. User units start at boot, restart after a crash and keep logs, without root.</p>
+<p>The stack runs as systemd user units. <code>talking-bad-edge</code> is the edge server on port 8765. <code>talking-bad-brain</code> is llama-server with the language model on port 8284. <code>talking-bad-telemetry</code> is the dashboard on port 8770. User units start at boot, restart after a crash and keep logs, without root.</p>
 <p>There are two modes, and one script, <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/deploy/stack_mode.sh">server/deploy/stack_mode.sh</a>, switches between them. The live mode is "one": one fine-tuned 1.2B model writes the action and the reply. The old "2model" mode has a 350M action model and a 1.2B chat model. It has its own copy of the server code, so a rollback is one command that we already tested.</p>
 <div class="learn"><span class="label">Learn more</span><ul>
   <li><span class="tag">docs</span><a href="https://docs.python.org/3/library/http.server.html">Python http.server</a></li>
@@ -757,8 +757,8 @@ python train_onebrain.py --model ~/models/LFM2.5-1.2B-Instruct --out one12g
 <p>We ran it in a Python environment with PyTorch, Transformers and PEFT. The defaults are rank 64, learning rate 0.0001, 2 epochs and 65,536 tokens per step.</p>
 <h4>5. Test on the Pi</h4>
 <p>Copy the Q4_0 file to the Pi and start the test stack. The test stack uses other ports and its own turn log, so the live TV does not change. Then run the benchmark, the character judge and a replay of real evenings from the PC.</p>
-<pre><code>scp data/brain/models/one12g-Q4_0.gguf &lt;pi-address&gt;:~/homelab/tv-voice-edge/models/brain/
-ssh &lt;pi-address&gt; 'cd ~/homelab/tv-voice-edge &amp;&amp; SINGLE=1 ONE=1 CHAT_MODEL=models/brain/one12g-Q4_0.gguf ./bench_stack.sh start'
+<pre><code>scp data/brain/models/one12g-Q4_0.gguf &lt;pi-address&gt;:~/homelab/talking-bad/models/brain/
+ssh &lt;pi-address&gt; 'cd ~/homelab/talking-bad &amp;&amp; SINGLE=1 ONE=1 CHAT_MODEL=models/brain/one12g-Q4_0.gguf ./bench_stack.sh start'
 
 python3 bench/tvbench.py --edge http://&lt;pi-address&gt;:8766 --name one12g
 python3 bench/tvjudge.py data/bench/one12g.json          <span class="c"># needs the teacher running</span>
@@ -766,7 +766,7 @@ python3 bench/replay.py --edge http://&lt;pi-address&gt;:8766 --name one12g</cod
 <p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/bench/tvbench.py">tvbench.py</a> runs memory evenings, typed commands, spoken commands, noisy live clips, rude lines and TV-off traps, and it measures latency. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/bench/replay.py">replay.py</a> plays whole real evenings from their recordings and shows the old and new action for each turn.</p>
 <h4>6. Deploy with a rollback</h4>
 <p>If the model passes the gate, point the live mode at it and switch. The other mode stays ready as the rollback.</p>
-<pre><code>ssh &lt;pi-address&gt; 'cd ~/homelab/tv-voice-edge &amp;&amp; ./stack_mode.sh one'
+<pre><code>ssh &lt;pi-address&gt; 'cd ~/homelab/talking-bad &amp;&amp; ./stack_mode.sh one'
 <span class="c"># rollback: ./stack_mode.sh 2model</span></code></pre>
 <p>After a deploy, commit the deployed code and tag the commit, so the rollback point is in git.</p>
 

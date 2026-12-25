@@ -60,13 +60,13 @@ PAGE_SIZE = os.sysconf("SC_PAGE_SIZE")
 HISTORY_LEN = 60
 
 SERVICES = [
-    {"id": "tv-edge", "label": "Edge Server", "role": "STT + VAD + Piper TTS + Router", "unit": "tv-edge.service", "health": f"{EDGE_URL}/health", "port": 8765},
-    {"id": "tv-brain", "label": "Brain LLM", "role": "Action router (llama-server)", "unit": "tv-brain.service", "health": f"{BRAIN_URL}/health", "port": 8282},
-    {"id": "tv-chat", "label": "Chat LLM", "role": "4-slot persona chat (llama-server)", "unit": "tv-chat.service", "health": f"{CHAT_URL}/health", "port": 8284},
-    {"id": "tv-telemetry", "label": "Telemetry", "role": "This live web dashboard", "unit": "tv-telemetry.service", "health": "", "port": PORT},
+    {"id": "talking-bad-edge", "label": "Edge Server", "role": "STT + VAD + Piper TTS + Router", "unit": "talking-bad-edge.service", "health": f"{EDGE_URL}/health", "port": 8765},
+    {"id": "talking-bad-router", "label": "Brain LLM", "role": "Action router (llama-server)", "unit": "talking-bad-router.service", "health": f"{BRAIN_URL}/health", "port": 8282},
+    {"id": "talking-bad-brain", "label": "Chat LLM", "role": "4-slot persona chat (llama-server)", "unit": "talking-bad-brain.service", "health": f"{CHAT_URL}/health", "port": 8284},
+    {"id": "talking-bad-telemetry", "label": "Telemetry", "role": "This live web dashboard", "unit": "talking-bad-telemetry.service", "health": "", "port": PORT},
 ]
 def _one_model() -> bool:
-    """ONE_MODEL=1, or that line in the stack's mode file (MODE_ENV): tv-brain is stopped, tv-chat serves the one-model
+    """ONE_MODEL=1, or that line in the stack's mode file (MODE_ENV): talking-bad-router is stopped, talking-bad-brain serves the one-model
     brain. Only this flag is read from the file: its CHAT_URL means something else to the edge server."""
     if "ONE_MODEL" in os.environ:
         return os.environ["ONE_MODEL"] == "1"
@@ -77,7 +77,7 @@ def _one_model() -> bool:
 
 
 if _one_model():
-    SERVICES = [s for s in SERVICES if s["id"] != "tv-brain"]
+    SERVICES = [s for s in SERVICES if s["id"] != "talking-bad-router"]
     SERVICES[1].update(label="One-model Brain", role="Action + reply, 4 persona slots (llama-server)")
 
 
@@ -254,7 +254,7 @@ def _http_probe(url: str, timeout: float = 1.2, max_bytes: int = 1024) -> tuple[
         return True, 0.0, "ok"
     t0 = time.monotonic()
     try:
-        req = urllib.request.Request(url, headers={"User-Agent": "tv-telemetry"})
+        req = urllib.request.Request(url, headers={"User-Agent": "talking-bad-telemetry"})
         with urllib.request.urlopen(req, timeout=timeout) as r:
             body = r.read(max_bytes).decode("utf-8", errors="ignore").strip()
             ms = round((time.monotonic() - t0) * 1000.0, 1)
@@ -574,7 +574,7 @@ class Collector:
         svc_out: list[dict] = []
         for s in SERVICES:
             sd = self.systemd_state.get(s["unit"], {})
-            pid = sd.get("pid") or (os.getpid() if s["id"] == "tv-telemetry" else 0)
+            pid = sd.get("pid") or (os.getpid() if s["id"] == "talking-bad-telemetry" else 0)
             pinfo = cur_procs.get(pid) if pid else None
             cpu_pct = _proc_cpu_pct(pid, pinfo) if pinfo else 0.0
             rss = pinfo["rss"] if pinfo else 0
@@ -637,7 +637,7 @@ class Collector:
         self.prev_ts = now
 
         # Overall stack health
-        core_svcs = [x for x in svc_out if x["id"] in ("tv-edge", "tv-brain", "tv-chat")]
+        core_svcs = [x for x in svc_out if x["id"] in ("talking-bad-edge", "talking-bad-router", "talking-bad-brain")]
         up_count = sum(1 for x in core_svcs if x["up"])
         overall = "ok" if up_count == len(core_svcs) else ("degraded" if up_count > 0 else "down")
 

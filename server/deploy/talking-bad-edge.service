@@ -1,0 +1,11 @@
+[Unit]
+Description=Talking Bad edge server (/v2/voice for the TV app)
+After=talking-bad-router.service talking-bad-brain.service
+[Service]
+WorkingDirectory=%h/homelab/talking-bad/app
+Environment=BRAIN_LEGACY=0 INDIAN_TITLES=%h/homelab/talking-bad/indian-titles.json VAD=%h/homelab/talking-bad/models/vad/silero_vad.onnx WHERE_CACHE=%h/homelab/talking-bad/where-cache.json VOICE_CACHE=%h/homelab/talking-bad/voice-cache TURN_LOG=%h/homelab/talking-bad/turns MOONSHINE=%h/homelab/talking-bad/models/moon-live TV_CONFIG=%h/homelab/talking-bad/personas.toml PORT=8765 PYTHONUNBUFFERED=1
+EnvironmentFile=%h/homelab/talking-bad/mode.env
+ExecStart=%h/homelab/talking-bad/.venv/bin/python edge_server.py
+Restart=on-failure
+[Install]
+WantedBy=default.target

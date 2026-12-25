@@ -79,20 +79,20 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
 ## Edge server (Pi)
 
 One Python process (`ThreadingHTTPServer`) plus llama-server processes, as user systemd units:
-`tv-edge` (the server), `tv-brain` (the brain model), `tv-chat` (the chat model).
+`talking-bad-edge` (the server), `talking-bad-router` (the brain model), `talking-bad-brain` (the chat model).
 Its Python packages are in `server/requirements-edge.txt` (numpy, onnxruntime, tokenizers, piper-tts).
 Install steps: `docs/setup.md`; training each model: `docs/training.md`; the dashboard: `docs/telemetry.md`.
 
-The stack runs in one of two modes, chosen by a mode file that `tv-chat`, `tv-edge` and the dashboard
+The stack runs in one of two modes, chosen by a mode file that `talking-bad-brain`, `talking-bad-edge` and the dashboard
 read (a symlink, switched with `stack_mode.sh one|2model` on the Pi; units, script and mode files are in
 `server/deploy/`):
 
-- one-model: the one-model brain alone on `tv-chat` (four persona slots), `tv-brain` stopped,
+- one-model: the one-model brain alone on `talking-bad-brain` (four persona slots), `talking-bad-router` stopped,
   `ONEBRAIN_URL` set, `STATEFUL_RULES=0`. A web search is answered with the top result's first clean
   sentence (`WEB_ANSWER=snippet`): the fine-tuned models cannot summarise results (asked to, they
   echo snippets or leak their action format). Searches name their engines (`SEARCH_ENGINES`, default
   Brave, Yahoo, DuckDuckGo): SearXNG's default set returned nothing on 20 Dec.
-- two-model: the 350M brain on `tv-brain` and the chat model on `tv-chat` (`CHAT_URL`). Kept as the
+- two-model: the 350M brain on `talking-bad-router` and the chat model on `talking-bad-brain` (`CHAT_URL`). Kept as the
   one-command rollback, with its own copy of the server code.
 
 A turn:
@@ -296,6 +296,7 @@ The GPU runs one job at a time: training, or one batch-generation server, never 
 | Speech-to-text | Hugging Face `prdpx7/talking-bad`, `stt/` | stock Moonshine base, exported by `train/stt/export_moonshine.py`. The live fine-tune is not published: it was trained on household voices. Stock 35.7% WER on the 99 live clips, live fine-tune 22.2% (ONNX, PC CPU) |
 | Speech check, voices | Silero VAD v6.2.1 (GitHub), `rhasspy/piper-voices` | `tts/` in the Hugging Face repo has only the steps to train voices. The trained character voices are not published: they are cloned from real actors |
 | Download and run | `scripts/download.sh`, `scripts/serve.sh` | `hf download` with a pinned `--revision`; `serve.sh` runs llama-server, the edge server and telemetry from the checkout, the same settings as the Pi's one-model mode. It stops llama-server with INT and the Python servers with TERM (background jobs of `sh` ignore INT) |
+| llama.cpp build | `scripts/serve.sh`, `docs/setup.md` | `-DCMAKE_BUILD_RPATH_USE_ORIGIN=ON`: the binaries find their shared libraries next to themselves, so the stack folder can be moved. Without it the build folder's absolute path is baked in (the Pi's build needed `patchelf --set-rpath '$ORIGIN'` when the stack folder was renamed on 25 Dec) |
 | Server packages | `server/requirements-edge.txt` | `tokenizers<1`: 1.0 removed `Tokenizer.decode`, which `server/moonshine_onnx.py` uses |
 
 ## Measured on the Pi

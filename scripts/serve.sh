@@ -25,7 +25,7 @@ setup() {
   uv pip install --python .venv-server -r server/requirements-edge.txt
   if [ ! -x "$LLAMA_SERVER" ]; then
     [ -d llama.cpp ] || git clone --depth 1 https://github.com/ggml-org/llama.cpp
-    cmake -S llama.cpp -B llama.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF
+    cmake -S llama.cpp -B llama.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
     cmake --build llama.cpp/build --target llama-server -j"$THREADS"
   fi
   echo "setup done. Next: scripts/download.sh, then scripts/serve.sh"

@@ -71,12 +71,12 @@ of speech to the reply, with actions executed before the voice (see `app-actions
 ## Status
 
 Live on the Pi 5 (2026-12-12), replacing the old rule server on port 8765. Three user systemd units in
-the homelab folder `tv-voice-edge`:
-- `tv-brain`: llama-server, compact LFM2.5-350M fine-tune Q4_K_M (229 MB file), `--slot-save-path`.
-- `tv-edge`: `server/edge_server.py` with Moonshine base fine-tune in-process (ONNX fp32, 246 MB,
+the homelab folder `talking-bad`:
+- `talking-bad-router`: llama-server, compact LFM2.5-350M fine-tune Q4_K_M (229 MB file), `--slot-save-path`.
+- `talking-bad-edge`: `server/edge_server.py` with Moonshine base fine-tune in-process (ONNX fp32, 246 MB,
   `server/moonshine_onnx.py`) and Piper.
 - `tv-whisper`: whisper.cpp base server, kept but disabled (Moonshine replaced it).
-- `tv-chat` (2026-12-15): llama-server, LFM2.5-1.2B-Instruct Q4_K_M, `--parallel 4 -c 8192 --slot-save-path`.
+- `talking-bad-brain` (2026-12-15): llama-server, LFM2.5-1.2B-Instruct Q4_K_M, `--parallel 4 -c 8192 --slot-save-path`.
   `server/chat.py` writes chat replies when the brain picks "chat": one slot per persona, append-only verbatim
   history, the persona's fixed prefix (system prompt + `chat_examples` as real turns) restored from a slot file
   when a conversation starts. Chat first audio 2.0-2.8 s; commands unchanged (0.2-0.7 s).

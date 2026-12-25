@@ -18,7 +18,7 @@ This guide sets up a server that starts on boot (systemd user units). Each step 
 
 ## 1. Get the code onto the server
 
-The unit files in `server/deploy/` expect the stack folder `~/homelab/tv-voice-edge`. Use that folder, or
+The unit files in `server/deploy/` expect the stack folder `~/homelab/talking-bad`. Use that folder, or
 change the paths in the unit files.
 
 ```sh
@@ -26,9 +26,9 @@ change the paths in the unit files.
 sudo apt install -y git cmake ninja-build build-essential python3-venv curl
 curl -LsSf https://astral.sh/uv/install.sh | sh     # installs uv, the Python package manager
 git clone https://github.com/prdpx7/talking-bad.git ~/talking-bad
-mkdir -p ~/homelab/tv-voice-edge/{models/brain,models/vad,voices,turns,voice-cache,slots}
-cp -r ~/talking-bad/server ~/homelab/tv-voice-edge/app
-cd ~/homelab/tv-voice-edge
+mkdir -p ~/homelab/talking-bad/{models/brain,models/vad,voices,turns,voice-cache,slots}
+cp -r ~/talking-bad/server ~/homelab/talking-bad/app
+cd ~/homelab/talking-bad
 uv venv .venv && uv pip install --python .venv -r app/requirements-edge.txt
 ```
 
@@ -39,9 +39,9 @@ Check: `.venv/bin/python -c "import onnxruntime, tokenizers, piper_tts, numpy; p
 The language model runs in `llama-server`. Build it for the server's CPU:
 
 ```sh
-cd ~/homelab/tv-voice-edge
+cd ~/homelab/talking-bad
 git clone --depth 1 https://github.com/ggml-org/llama.cpp
-cmake -S llama.cpp -B llama.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF
+cmake -S llama.cpp -B llama.cpp/build -G Ninja -DCMAKE_BUILD_TYPE=Release -DGGML_NATIVE=ON -DLLAMA_CURL=OFF -DCMAKE_BUILD_RPATH_USE_ORIGIN=ON
 cmake --build llama.cpp/build --target llama-server -j4      # about 10 minutes on a Pi 5
 ```
 
@@ -54,7 +54,7 @@ Check: `llama.cpp/build/bin/llama-server --version` prints a version.
 
 ```sh
 cd ~/talking-bad && scripts/download.sh            # writes models/ and voices/ in the checkout
-cp -r models voices ~/homelab/tv-voice-edge/
+cp -r models voices ~/homelab/talking-bad/
 ```
 
 | File or folder | What it is | Source |
@@ -73,7 +73,7 @@ Check: `scripts/serve.sh check` prints `all models present`.
 ## 4. Characters and the server units
 
 ```sh
-cd ~/homelab/tv-voice-edge
+cd ~/homelab/talking-bad
 cp app/personas.example.toml personas.toml      # or copy a pack from ~/talking-bad/characters/
 ```
 
@@ -87,13 +87,12 @@ Edit these fields in `personas.toml`:
 Install the unit files and select the one-model mode:
 
 ```sh
-cp app/deploy/tv-edge.service app/deploy/tv-chat.service app/deploy/tv-telemetry.service ~/.config/systemd/user/
+cp app/deploy/talking-bad-edge.service app/deploy/talking-bad-brain.service app/deploy/talking-bad-telemetry.service ~/.config/systemd/user/
 cp app/deploy/stack_mode.sh app/deploy/mode-one.env app/deploy/mode-2model.env .
-sed -i 's|one12g-Q4_0.gguf|talking-bad-brain-1.2b-q4_0.gguf|' mode-one.env    # the brain file from step 3
 mv app app-one-1220                            # stack_mode.sh links "app" to this folder
 loginctl enable-linger "$USER"                 # keeps user units running when nobody is logged in
 systemctl --user daemon-reload
-systemctl --user enable tv-chat tv-edge tv-telemetry
+systemctl --user enable talking-bad-brain talking-bad-edge talking-bad-telemetry
 ./stack_mode.sh one                            # links app and mode.env, then starts the units
 ```
 
@@ -102,17 +101,17 @@ systemctl --user enable tv-chat tv-edge tv-telemetry
 Check:
 
 ```sh
-systemctl --user is-active tv-chat tv-edge tv-telemetry      # prints "active" three times
+systemctl --user is-active talking-bad-brain talking-bad-edge talking-bad-telemetry      # prints "active" three times
 curl -s http://127.0.0.1:8765/health                         # prints "ok"
 curl -s http://127.0.0.1:8765/models                         # lists the models the edge server loaded
-journalctl --user -u tv-edge -n 30                           # shows an "early speech-to-text" line and no errors
+journalctl --user -u talking-bad-edge -n 30                           # shows an "early speech-to-text" line and no errors
 ```
 
-The first start of `tv-chat` loads the model. Wait about a minute.
+The first start of `talking-bad-brain` loads the model. Wait about a minute.
 
 ### Edge server settings
 
-Set these in the `Environment=` line of `tv-edge.service`, or in `mode.env`:
+Set these in the `Environment=` line of `talking-bad-edge.service`, or in `mode.env`:
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -173,9 +172,9 @@ Open `http://<server-address>:8770` in a browser. `docs/telemetry.md` explains t
 | The pill shows but nothing answers | Run `curl http://<server-address>:8765/health` from your computer. Check the server's firewall and the URL you set with `tools/tv-assistant.sh server`. |
 | Every turn gets "say again" | The speech check found no speech. Listen to the recording in `turns/`. Check the `VAD` path. |
 | The assistant hears the wrong words | This is a speech-to-text error. The telemetry page shows the heard text. Fine-tune on your own voice, as in `docs/training.md`. |
-| Replies take over 3 s | `tv-chat` is busy or the server is swapping. Run `free -h` and `journalctl --user -u tv-chat`. Use a Q4_0 model on the Pi. |
+| Replies take over 3 s | `talking-bad-brain` is busy or the server is swapping. Run `free -h` and `journalctl --user -u talking-bad-brain`. Use a Q4_0 model on the Pi. |
 | `adb connect` is refused | On some TVs, network debugging turns off after a restart. Turn it on again. |
-| A unit file changed | Run `systemctl --user daemon-reload && systemctl --user restart tv-edge`. |
+| A unit file changed | Run `systemctl --user daemon-reload && systemctl --user restart talking-bad-edge`. |
 
-The edge server log: `journalctl --user -u tv-edge -f`. Each turn is one line in `turns/turns.jsonl`, and
+The edge server log: `journalctl --user -u talking-bad-edge -f`. Each turn is one line in `turns/turns.jsonl`, and
 its recording is in the same folder.

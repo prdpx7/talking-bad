@@ -1,0 +1,9 @@
+[Unit]
+Description=Talking Bad brain (llama-server): the one-model brain, or chat12b beside talking-bad-router (see mode.env)
+[Service]
+WorkingDirectory=%h/homelab/talking-bad
+EnvironmentFile=%h/homelab/talking-bad/mode.env
+ExecStart=%h/homelab/talking-bad/llama.cpp/build/bin/llama-server -m ${CHAT_MODEL} --host 127.0.0.1 --port 8284 -t 4 --parallel ${CHAT_NP} -c ${CHAT_CTX} --slot-save-path %h/homelab/talking-bad/slots
+Restart=on-failure
+[Install]
+WantedBy=default.target

@@ -1,9 +1,0 @@
-[Unit]
-Description=tv-voice chat server (llama-server): chat12b beside tv-brain, or the one-model brain alone (see mode.env)
-[Service]
-WorkingDirectory=%h/homelab/tv-voice-edge
-EnvironmentFile=%h/homelab/tv-voice-edge/mode.env
-ExecStart=%h/homelab/tv-voice-edge/llama.cpp/build/bin/llama-server -m ${CHAT_MODEL} --host 127.0.0.1 --port 8284 -t 4 --parallel ${CHAT_NP} -c ${CHAT_CTX} --slot-save-path %h/homelab/tv-voice-edge/slots
-Restart=on-failure
-[Install]
-WantedBy=default.target

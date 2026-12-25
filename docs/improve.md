@@ -57,7 +57,7 @@ cd train && uv sync
 cd .. && loop/nightly.sh            # one run now
 ```
 
-To run it nightly, install `loop/tv-voice-nightly.service` and `.timer` as systemd user units (the service
+To run it nightly, install `loop/talking-bad-nightly.service` and `.timer` as systemd user units (the service
 assumes the checkout is at `~/talking-bad`).
 
 Limit: the loop fine-tunes a PyTorch checkpoint in `data/speech/models/<name>`, named in

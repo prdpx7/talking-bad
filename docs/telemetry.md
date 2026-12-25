@@ -3,7 +3,7 @@
 The telemetry page is a live web page on the server. It shows how fast the assistant answers, what it
 heard and did on each turn, and the health of the machine and its services. The code is
 `server/telemetry.py`, which uses only the Python standard library, and `server/telemetry.html`. The unit
-file is `server/deploy/tv-telemetry.service`.
+file is `server/deploy/talking-bad-telemetry.service`.
 
 Open `http://<server-address>:8770`. The screenshots below use made-up demo turns. To make them again:
 
@@ -64,7 +64,7 @@ for each day.
 
 ## Settings
 
-Set these in `tv-telemetry.service`:
+Set these in `talking-bad-telemetry.service`:
 
 | Variable | Default | Meaning |
 |---|---|---|

@@ -11,7 +11,7 @@
 6. Gate on fixed held-out sets: data/testset/real.jsonl (real turns only) and data/testset/hinglish.jsonl.
    Ship only if real WER and persona are no worse, real WER is lower or exact is higher, and Hinglish WER is
    at most 1 point worse.
-7. Deploy: ONNX export, copy to the Pi as models/<name>, point models/moon-live at it, restart tv-edge after
+7. Deploy: ONNX export, copy to the Pi as models/<name>, point models/moon-live at it, restart talking-bad-edge after
    10 quiet minutes. data/speech/LIVE.txt names the live model; the previous one stays on the Pi.
 Report: data/loop/<date>.md.
 
@@ -36,7 +36,7 @@ REPO = Path(__file__).resolve().parents[2]
 DATA = REPO / "data" / "speech"
 TURNS = REPO / "data" / "turns"
 PI = os.environ.get("PI_HOST", "user@<pi-address>")      # ssh target of the Pi (loop/nightly.sh reads data/local.env)
-PI_DIR = os.environ.get("PI_DIR", "tv-voice-edge")  # its tv-voice folder, relative to the home directory
+PI_DIR = os.environ.get("PI_DIR", "homelab/talking-bad")  # the stack folder on the Pi, relative to its home directory
 sys.path[:0] = [str(Path(__file__).parent), str(REPO / "server")]
 from bench_real import Model, words, wer  # noqa: E402
 from make_corpus import augment  # noqa: E402
@@ -185,12 +185,12 @@ def run(a, report):
                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     subprocess.run(["scp", "-rq", str(DATA / "onnx" / cand), f"{PI}:{PI_DIR}/models/"], check=True)
     quiet = (f"f={PI_DIR}/turns/turns.jsonl; while [ $(( $(date +%s) - $(stat -c %Y $f) )) -lt 600 ]; do sleep 60; done; "
-             f"ln -sfn {cand} {PI_DIR}/models/moon-live && systemctl --user restart tv-edge && sleep 8 && "
-             f"systemctl --user is-active tv-edge")
+             f"ln -sfn {cand} {PI_DIR}/models/moon-live && systemctl --user restart talking-bad-edge && sleep 8 && "
+             f"systemctl --user is-active talking-bad-edge")
     r = subprocess.run(["ssh", PI, quiet], capture_output=True, text=True)
     if r.stdout.strip() != "active":
-        subprocess.run(["ssh", PI, f"ln -sfn {live} {PI_DIR}/models/moon-live && systemctl --user restart tv-edge"])
-        log(f"tv-edge did not come up with {cand}: rolled back to {live}", report)
+        subprocess.run(["ssh", PI, f"ln -sfn {live} {PI_DIR}/models/moon-live && systemctl --user restart talking-bad-edge"])
+        log(f"talking-bad-edge did not come up with {cand}: rolled back to {live}", report)
         return
     (DATA / "LIVE.txt").write_text(cand + "\n")
     log(f"DEPLOYED {cand} (was {live})", report)

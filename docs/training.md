@@ -63,7 +63,7 @@ the people at home.
 
 4. Export and deploy: `uv run stt/export_moonshine.py --model <name>` writes `encoder.onnx`,
    `decoder.onnx` and `tokenizer.json` to `data/speech/onnx/<name>/`. Copy that folder to the server as
-   `models/<name>`, point the `models/moon-live` link at it, and restart `tv-edge`.
+   `models/<name>`, point the `models/moon-live` link at it, and restart `talking-bad-edge`.
 
    `train/stt/loop_stt.py` runs steps 2 to 4 every night on new real turns. Whisper large-v3-turbo
    labels the turns. Your own corrections in `data/speech/human-labels.jsonl` replace Whisper's labels.
@@ -127,7 +127,7 @@ writes one JSON action line and the character's spoken reply. `server/onebrain.p
    gate. Never point a benchmark at the live port.
 
 4. Deploy: copy the Q4_0 GGUF file to the server's `models/brain/`, set `CHAT_MODEL` in `mode-one.env`,
-   and run `systemctl --user restart tv-chat tv-edge`.
+   and run `systemctl --user restart talking-bad-brain talking-bad-edge`.
 
 ## Character voices
 
@@ -189,7 +189,7 @@ service. Copy the two files and point the character at them:
 scp data/piper/<name>/<name>.onnx data/piper/<name>/<name>.onnx.json <server>:<stack folder>/voices/
 # personas.toml on the server (the path is relative to the server code folder):
 #   piper = "../voices/<name>.onnx"
-systemctl --user restart tv-edge                      # or restart scripts/serve.sh
+systemctl --user restart talking-bad-edge                      # or restart scripts/serve.sh
 ```
 
 Check: `curl -s http://<server>:8765/models` lists the voice under `tts`. `scripts/serve.sh check` lists
@@ -204,4 +204,4 @@ the teacher voice on the GPU. They sound better than Piper and play at once on t
 cd train && uv run voice/render_lines.py --verify    # writes data/voice-cache/<persona>/*.wav and index.json
 ```
 
-Copy `data/voice-cache/` to the server's `voice-cache/` folder and restart `tv-edge`.
+Copy `data/voice-cache/` to the server's `voice-cache/` folder and restart `talking-bad-edge`.

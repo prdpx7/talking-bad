@@ -1,0 +1,8 @@
+[Unit]
+Description=Talking Bad router (llama-server, LFM2.5-350M fine-tune; two-model mode only)
+[Service]
+WorkingDirectory=%h/homelab/talking-bad
+ExecStart=%h/homelab/talking-bad/llama.cpp/build/bin/llama-server -m models/brain/lfm350c6b-Q4_K_M.gguf --host 127.0.0.1 --port 8282 -t 4 -np 1 -c 2048 --slot-save-path %h/homelab/talking-bad/slots
+Restart=on-failure
+[Install]
+WantedBy=default.target
