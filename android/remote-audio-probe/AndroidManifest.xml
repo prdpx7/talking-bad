@@ -4,7 +4,7 @@
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-feature android:name="android.software.leanback" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
-    <application android:label="TV Voice Probe">
+    <application android:label="Talking Bad Probe">
         <activity android:name=".MicTestActivity" android:exported="true" />
         <service android:name=".ProbeInteractionService" android:exported="true"
             android:permission="android.permission.BIND_VOICE_INTERACTION">

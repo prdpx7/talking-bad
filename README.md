@@ -5,7 +5,7 @@ button. You talk to a character ("Max, put on something funny"), and it answers 
 controls the TV. Speech-to-text, the language model and speech output run on a Raspberry Pi 5 on your
 network. Training models and voices needs a computer with an NVIDIA GPU.
 
-![The Talking Bad app on the TV: the mic button opens Talking Bad, with Google Assistant as the other choice](docs/images/tv-app.png)
+![Talking Bad](docs/images/banner.png)
 
 ## What it does
 

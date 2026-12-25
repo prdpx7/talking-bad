@@ -20,9 +20,9 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Settings on the TV (Apps row: "TV Voice"). Designed for the TV's 960x540 dp screen and the remote.
+ * Settings on the TV (Apps row: "Talking Bad"). Designed for the TV's 960x540 dp screen and the remote.
  *
- * One question, "Mic button opens": two cards side by side, TV Voice and Google Assistant.
+ * One question, "Mic button opens": two cards side by side, Talking Bad and Google Assistant.
  *   Active card: green fill and an "ACTIVE" label. Focused card (where the remote is): white ring, slightly larger.
  *   OK on a card makes it active. This app keeps the system assistant role either way; in Google mode each mic press
  *   is handed to Google's assistant (AssistSession.handToGoogle), so the switch is instant and survives restarts.

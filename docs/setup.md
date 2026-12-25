@@ -159,8 +159,6 @@ screen, the character answers, and YouTube opens. The turn also shows on the tel
 
 The app's screen in the TV's apps row switches the mic button between Talking Bad and Google Assistant.
 
-![The Talking Bad app screen on the TV](images/tv-app.png)
-
 To give the button back to Google Assistant, run `tools/tv-assistant.sh restore`.
 
 ## 6. Telemetry

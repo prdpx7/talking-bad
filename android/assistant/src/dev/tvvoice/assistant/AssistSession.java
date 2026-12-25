@@ -123,14 +123,14 @@ public class AssistSession extends VoiceInteractionSession {
         Intent i = new Intent(Intent.ACTION_ASSIST).setPackage(Config.GOOGLE)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         if (i.resolveActivity(getContext().getPackageManager()) == null) {
-            Log.w(Config.TAG, "Google assistant mode, but " + Config.GOOGLE + " is disabled or missing: using TV Voice");
+            Log.w(Config.TAG, "Google assistant mode, but " + Config.GOOGLE + " is disabled or missing: using Talking Bad");
             return false;
         }
         try {
             startAssistantActivity(i);
             Log.i(Config.TAG, "mic handed to Google assistant");
         } catch (RuntimeException e) {
-            Log.w(Config.TAG, "Google assistant did not start: " + e + ", using TV Voice");
+            Log.w(Config.TAG, "Google assistant did not start: " + e + ", using Talking Bad");
             return false;
         }
         hide();

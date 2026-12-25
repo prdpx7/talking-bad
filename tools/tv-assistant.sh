@@ -61,7 +61,7 @@ enable)
     fi
     # Google's assistant keeps an "Ok Google" listener on the built-in mic even when it is not the
     # assistant; that stalls the remote-mic recording. Block only its hotword: the app stays on, so the
-    # TV Voice settings screen can hand the mic button to Google (undone by restore).
+    # The Talking Bad settings screen can hand the mic button to Google (undone by restore).
     adb shell pm enable $KATNISS </dev/null
     adb shell cmd appops set $KATNISS RECORD_AUDIO allow </dev/null
     adb shell cmd appops set $KATNISS RECORD_AUDIO_HOTWORD ignore </dev/null
