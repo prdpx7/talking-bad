@@ -18,6 +18,41 @@ import torch
 REPO = Path(__file__).resolve().parents[2]
 
 
+def strip_metadata(path):
+    """Remove doc strings and node metadata from an ONNX file in place, keeping its external weights.
+
+    The dynamo exporter stores a Python stack trace on every node, with the absolute paths of the
+    export script and the installed packages. They are not needed to run the model."""
+    import onnx
+    model = onnx.load(str(path), load_external_data=False)
+
+    def clean(graph):
+        graph.doc_string = ""
+        for node in graph.node:
+            node.doc_string = ""
+            del node.metadata_props[:]
+            for attr in node.attribute:
+                if attr.HasField("g"):
+                    clean(attr.g)
+                for g in attr.graphs:
+                    clean(g)
+        for v in list(graph.input) + list(graph.output) + list(graph.value_info):
+            v.doc_string = ""
+            del v.metadata_props[:]
+        del graph.metadata_props[:]
+
+    clean(model.graph)
+    for f in model.functions:
+        f.doc_string = ""
+        del f.metadata_props[:]
+        for node in f.node:
+            node.doc_string = ""
+            del node.metadata_props[:]
+    model.doc_string = ""
+    del model.metadata_props[:]
+    onnx.save(model, str(path))
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--model", required=True, help="fine-tune name in data/speech/models or a model id")
@@ -70,6 +105,8 @@ def main():
                           output_names=["logits"], dynamic_axes={"tokens": {1: "n"}, "hidden": {1: "frames"}},
                           opset_version=17, dynamo=True)
         ref = Dec()(tokens, hidden)
+    for name in ("encoder", "decoder"):
+        strip_metadata(out / f"{name}.onnx")
     proc.tokenizer.save_pretrained(out)
     import onnxruntime as ort
     e = ort.InferenceSession(str(out / "encoder.onnx")).run(None, {"audio": audio.numpy()})[0]
