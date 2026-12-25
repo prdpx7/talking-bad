@@ -71,7 +71,7 @@ talks to one server, set with `tools/tv-assistant.sh server URL`.
   session, what is playing and where.
 - Errors in an action are caught (`Throwable`), so a failing action never stops the assistant.
 - The app's own lines (no speech heard, server offline, an action failed) are pre-rendered in each character's
-  cloned voice (`voice/teacher/render_app_lines.py`, `res/raw/NAME_PERSONA.wav`). The app plays them in the voice
+  cloned voice (`train/voice/render_app_lines.py`, `res/raw/NAME_PERSONA.wav`). The app plays them in the voice
   of the character that answered the last turn.
 - Test hook: `am start -n dev.tvvoice.assistant/.ConfigActivity --es run '<JSON action list>'`
   runs actions from adb (fixed action types only).
@@ -85,7 +85,7 @@ Install steps: `docs/setup.md`; training each model: `docs/training.md`; the das
 
 The stack runs in one of two modes, chosen by a mode file that `tv-chat`, `tv-edge` and the dashboard
 read (a symlink, switched with `stack_mode.sh one|2model` on the Pi; units, script and mode files are in
-`server/pi/`):
+`server/deploy/`):
 
 - one-model: the one-model brain alone on `tv-chat` (four persona slots), `tv-brain` stopped,
   `ONEBRAIN_URL` set, `STATEFUL_RULES=0`. A web search is answered with the top result's first clean
@@ -208,7 +208,7 @@ A turn:
    recorded `hello` or `how_are_you` lines (`personas.toml`), never the same twice in a row,
    and the model's history records it. Piper rushed and garbled short model replies such as
    "What do you need?" (5.8 words/s on 20 Dec; the recorded voice runs at about 2.1). The
-   lines are rendered on the GPU (`voice/teacher/render_lines.py --verify`) and approved by
+   lines are rendered on the GPU (`train/voice/render_lines.py --verify`) and approved by
    ear before they go live.
 
 Every turn is saved (audio + JSON) under `TURN_LOG`. Each record has the timings
@@ -230,6 +230,10 @@ is the recording name or the time. `GET /api/turn?ref=REF` finds a turn in the w
 still opens after the turn leaves the recent list. "Copy for chat" copies a plain-text summary of a
 turn: heard, reply, decision, TV actions, context, the up to 3 turns before it in the same sitting,
 timings, models, recording and link. On plain HTTP the page falls back to the old copy command.
+A service is up when its health endpoint answers and, if systemd has its unit loaded, the unit has a
+main process. Without units (`scripts/serve.sh`) the health endpoint alone decides; before this the page
+always said "0 of N services up" there. `tools/demo_turns.py` writes the made-up turns used for the
+screenshots in `docs/images/`.
 
 `TEST_HOOKS=1` adds typed input (`X-Text`) and `POST /test/reset` for the benchmark. It is
 never set on the live server. `STATEFUL_RULES` (default 1) switches the server's stateful
@@ -242,7 +246,7 @@ title no installed app has). Test stacks run with `STATEFUL_RULES=0`, so a model
 `server/onebrain.py`, enabled with `ONEBRAIN_URL`: one fine-tuned model writes the action line
 (`chat`, or compact JSON) and the in-character reply in one pass, with one append-only
 conversation per character. Students are distilled from a large teacher on whole evenings and
-measured with `tools/tvbench.py`. Design, data and results: `docs/specs/one-model-brain.md`.
+measured with `bench/tvbench.py`. Design, data and results: `docs/specs/one-model-brain.md`.
 one12g runs live in the one-model mode (20 Dec): with the parser above it scores typed 98.1%, voice
 95.7%, false power off 0, and beats the two-model stack on memory (123 vs 118 of 128) and chat first
 audio (1.77 vs 2.53 s p50). It is behind on garbled live clips (89.9% vs 94.9%), a speech-to-text
@@ -270,19 +274,29 @@ transcribed text. Actions on other machines are fixed scripts.
 
 | Part | Tool | Notes |
 |---|---|---|
-| Speech-to-text | `voice/speech/loop_stt.py` (nightly) | Whisper large-v3-turbo labels real turns; the user's own transcripts in `data/speech/human-labels.jsonl` replace Whisper's; clips in any of the three test sets (real, hinglish, live) never enter training; fine-tune; deploy only if the held-out real and Hinglish sets do not get worse. The persona score picks each clip's persona from a fresh state (no sticky persona from the clip before) |
-| Speech-to-text v2 (candidate, not live) | `voice/speech/train_moonshine_v2.py` | full fine-tune of Moonshine Streaming small (123M) with the recipe of the live model: no English replay, batch 32, warmup then cosine decay, household recordings repeated 3x, a checkpoint per epoch picked by the speech gate (word error rate), not by dev loss. Export with `python -m moonshine_voice.lora --export --graphs all`, then the moonshine repo's `scripts/quantize-streaming-model.sh` (int8, per-channel). On held-out real turns and live clips it beats the live model, int8 included; short words, silence padding and some titles still lose commands, so it is not deployed |
-| Brain | `voice/teacher/distill_brain.py`, `train_brain.py` | teacher-labelled commands; scored on `data/brain/gold.tsv` |
-| Brain gap rows | `voice/teacher/make_gap_rows.py`, `build_brain_set.py` | teacher-written rows for the kinds of turns missed in real use (next episode, seek, "by 10", follow-ups, complaints, can't-do, fillers, app + title), with misheard variants; kept only when the teacher, labelling again without the hint, agrees, and the rule parser does not read a chat row as a command. Round 3 (20 Dec) targets one12e misses and shortcuts: select on any screen ("ise kholo", never open_app), too loud without the word volume, leave what is on screen (back, never power off), Hinglish fact questions (web search, never a d-pad move), search in a named app for short names, "put something good on", mood requests (chat suggests one title) and cold ambiguous lines with nothing before them (play, next or ask again; never a title) |
-| Chat model | `voice/teacher/chat_data.py`, `train_onebrain.py --chat-model` | teacher evenings replayed exactly as `chat.py` sees them (system prompt, command turns as notes, "(Facts: ...)" hints); LoRA, loss on chat replies only; scored by the memory and real suites and `tools/tvjudge.py` |
-| One-model students | `voice/teacher/make_evenings.py`, `train_onebrain.py` | teacher-written evenings checked against gold; LoRA, loss on replies only. `--focus` makes follow-ups messy ("I'm saying alright then, play it") and adds picks from three suggestions ("play the second one"). `--focus2 VERIFIED MOOD COLD` inserts verified gap rows as command turns, mood requests, cold openers and "what was my last question?" turns |
-| Speech noise in evenings | `voice/teacher/noisy_turns.py` | about 28% of user lines (`--frac`) are spoken by multilingual Chatterbox in English mode, cloned from real household clips of 3-8 s (test-set clips excluded), given room noise (10-25 dB SNR) and a TV-mic band (100 Hz-6 kHz), and transcribed by the live Moonshine model. `train_onebrain.py` gives the model this `heard` text; the gold action and reply stay. Lines a later recall question quotes (facts, the first lines, the turn before "what was my last question?") stay clean, and so do empty transcripts and Chatterbox babble (more than 3 words longer than the line). `--shard k/n` runs several on one GPU; `--merge` joins them |
-| Character voices | `voice/teacher/` (Chatterbox teacher), `voice/piper/` (Piper students) | chosen by Whisper WER and speaker similarity (`voice/piper/judge_voice.py`) |
-| Benchmark | `tools/tvbench.py`, `tools/tvjudge.py` | runs through a test edge server: on the Pi (final gate) or on the PC (`tools/bench_pc.sh`: same model files, llama.cpp on the GPU, speech-to-text, speech check and voices on the CPU at the Pi's package versions). Suites: memory, real, typed actions, audio (older real clips), live (clips from real use with the screen that was showing and earlier turns replayed; gold `none` for silence), rude. A gold label may list other accepted actions (`alt`), honoured by the audio and live suites. Every run appends its models, code version and scores to `data/bench/runs.jsonl`; the edge reports its models at `GET /models`. `--texts FILE` ({clip: transcript}) sends another speech-to-text model's transcripts as typed text in the audio and live suites, to score a model that is not on the edge server |
-| Session replay | `tools/replay.py` | replays real sessions from their recordings, in order, through a test edge server (`POST /v2/voice` with `X-Stream: 1`, `/test/reset` before each session; a 10-minute gap starts a session), so the conversation state builds up as it did that evening. Compares the actions with the live log and writes `data/bench/replay-NAME.md` and `.json`. X-TV-State is rebuilt from the logged foreground app only. It refuses the live server's port (8765). Nothing reaches the TV. `--pace` uploads in real time (20 ms chunks), as the TV does |
-| Early speech-to-text A/B | `tools/early_stt_ab.py` | uploads each clip twice in real time to a test edge server, early speech-to-text off and on (`X-Early-STT`, `X-Early-Pad`), and the server answers right after speech-to-text (`X-STT-Only`, test servers only), so the brain and voices are not timed |
+| Speech-to-text | `train/stt/loop_stt.py` (nightly) | Whisper large-v3-turbo labels real turns; the user's own transcripts in `data/speech/human-labels.jsonl` replace Whisper's; clips in any of the three test sets (real, hinglish, live) never enter training; fine-tune; deploy only if the held-out real and Hinglish sets do not get worse. The persona score picks each clip's persona from a fresh state (no sticky persona from the clip before) |
+| Speech-to-text v2 (candidate, not live) | `train/stt/train_moonshine_v2.py` | full fine-tune of Moonshine Streaming small (123M) with the recipe of the live model: no English replay, batch 32, warmup then cosine decay, household recordings repeated 3x, a checkpoint per epoch picked by the speech gate (word error rate), not by dev loss. Export with `python -m moonshine_voice.lora --export --graphs all`, then the moonshine repo's `scripts/quantize-streaming-model.sh` (int8, per-channel). On held-out real turns and live clips it beats the live model, int8 included; short words, silence padding and some titles still lose commands, so it is not deployed |
+| Brain | `train/brain/distill_brain.py`, `train_brain.py` | teacher-labelled commands; scored on `data/brain/gold.tsv` |
+| Brain gap rows | `train/brain/make_gap_rows.py`, `build_brain_set.py` | teacher-written rows for the kinds of turns missed in real use (next episode, seek, "by 10", follow-ups, complaints, can't-do, fillers, app + title), with misheard variants; kept only when the teacher, labelling again without the hint, agrees, and the rule parser does not read a chat row as a command. Round 3 (20 Dec) targets one12e misses and shortcuts: select on any screen ("ise kholo", never open_app), too loud without the word volume, leave what is on screen (back, never power off), Hinglish fact questions (web search, never a d-pad move), search in a named app for short names, "put something good on", mood requests (chat suggests one title) and cold ambiguous lines with nothing before them (play, next or ask again; never a title) |
+| Chat model | `train/brain/chat_data.py`, `train_onebrain.py --chat-model` | teacher evenings replayed exactly as `chat.py` sees them (system prompt, command turns as notes, "(Facts: ...)" hints); LoRA, loss on chat replies only; scored by the memory and real suites and `bench/tvjudge.py` |
+| One-model students | `train/brain/make_evenings.py`, `train_onebrain.py` | teacher-written evenings checked against gold; LoRA, loss on replies only. `--focus` makes follow-ups messy ("I'm saying alright then, play it") and adds picks from three suggestions ("play the second one"). `--focus2 VERIFIED MOOD COLD` inserts verified gap rows as command turns, mood requests, cold openers and "what was my last question?" turns |
+| Speech noise in evenings | `train/brain/noisy_turns.py` | about 28% of user lines (`--frac`) are spoken by multilingual Chatterbox in English mode, cloned from real household clips of 3-8 s (test-set clips excluded), given room noise (10-25 dB SNR) and a TV-mic band (100 Hz-6 kHz), and transcribed by the live Moonshine model. `train_onebrain.py` gives the model this `heard` text; the gold action and reply stay. Lines a later recall question quotes (facts, the first lines, the turn before "what was my last question?") stay clean, and so do empty transcripts and Chatterbox babble (more than 3 words longer than the line). `--shard k/n` runs several on one GPU; `--merge` joins them |
+| Character voices | `train/voice/` (Chatterbox teacher and Piper students) | chosen by Whisper WER and speaker similarity (`train/voice/judge_voice.py`) |
+| Benchmark | `bench/tvbench.py`, `bench/tvjudge.py` | runs through a test edge server: on the Pi (final gate) or on the PC (`bench/bench_pc.sh`: same model files, llama.cpp on the GPU, speech-to-text, speech check and voices on the CPU at the Pi's package versions). Suites: memory, real, typed actions, audio (older real clips), live (clips from real use with the screen that was showing and earlier turns replayed; gold `none` for silence), rude. A gold label may list other accepted actions (`alt`), honoured by the audio and live suites. Every run appends its models, code version and scores to `data/bench/runs.jsonl`; the edge reports its models at `GET /models`. `--texts FILE` ({clip: transcript}) sends another speech-to-text model's transcripts as typed text in the audio and live suites, to score a model that is not on the edge server |
+| Session replay | `bench/replay.py` | replays real sessions from their recordings, in order, through a test edge server (`POST /v2/voice` with `X-Stream: 1`, `/test/reset` before each session; a 10-minute gap starts a session), so the conversation state builds up as it did that evening. Compares the actions with the live log and writes `data/bench/replay-NAME.md` and `.json`. X-TV-State is rebuilt from the logged foreground app only. It refuses the live server's port (8765). Nothing reaches the TV. `--pace` uploads in real time (20 ms chunks), as the TV does |
+| Early speech-to-text A/B | `bench/early_stt_ab.py` | uploads each clip twice in real time to a test edge server, early speech-to-text off and on (`X-Early-STT`, `X-Early-Pad`), and the server answers right after speech-to-text (`X-STT-Only`, test servers only), so the brain and voices are not timed |
 
 The GPU runs one job at a time: training, or one batch-generation server, never both.
+
+## Distribution
+
+| Piece | Where | Notes |
+|---|---|---|
+| Brain | Hugging Face `prdpx7/talking-bad-brain-lfm2.5-1.2b-gguf` | Q4_0 and Q8_0 GGUF, tag per release (`v1` = one12g). `general.name` is set to the release name, not the run name. LFM Open License v1.0 with the base model's `LICENSE` |
+| Speech-to-text | Hugging Face `prdpx7/talking-bad-stt-moonshine-base-onnx` | stock Moonshine base, exported by `train/stt/export_moonshine.py`. The live fine-tune is not published: it was trained on household voices. Stock 35.7% WER on the 99 live clips, live fine-tune 22.2% (ONNX, PC CPU) |
+| Speech check, voices | Silero VAD v6.2.1 (GitHub), `rhasspy/piper-voices` | trained character voices are never published (real actors) |
+| Download and run | `scripts/download.sh`, `scripts/serve.sh` | `hf download` with a pinned `--revision`; `serve.sh` runs llama-server, the edge server and telemetry from the checkout, the same settings as the Pi's one-model mode. It stops llama-server with INT and the Python servers with TERM (background jobs of `sh` ignore INT) |
+| Server packages | `server/requirements-edge.txt` | `tokenizers<1`: 1.0 removed `Tokenizer.decode`, which `server/moonshine_onnx.py` uses |
 
 ## Measured on the Pi
 

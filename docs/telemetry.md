@@ -3,9 +3,17 @@
 The telemetry page is a live web page on the server. It shows how fast the assistant answers, what it
 heard and did on each turn, and the health of the machine and its services. The code is
 `server/telemetry.py`, which uses only the Python standard library, and `server/telemetry.html`. The unit
-file is `server/pi/tv-telemetry.service`.
+file is `server/deploy/tv-telemetry.service`.
 
-Open `http://<server-address>:8770`. The screenshots below use made-up demo turns.
+Open `http://<server-address>:8770`. The screenshots below use made-up demo turns. To make them again:
+
+```sh
+python3 tools/demo_turns.py /tmp/demo-turns
+cd server && TURN_LOG=/tmp/demo-turns TELEMETRY_PORT=8771 python3 telemetry.py
+```
+
+A service counts as up when its health endpoint answers and, if it has a systemd unit, the unit has a
+running process. Under `scripts/serve.sh` there are no units, so the health endpoint alone decides.
 
 ## Speed
 

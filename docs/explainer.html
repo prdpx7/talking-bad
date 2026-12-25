@@ -366,7 +366,7 @@ Google TV's search goes through Google's assistant, and sometimes the assistant 
 
 <h3 id="processes">Processes and modes</h3>
 <p>The stack runs as systemd user units. <code>tv-edge</code> is the edge server on port 8765. <code>tv-chat</code> is llama-server with the language model on port 8284. <code>tv-telemetry</code> is the dashboard on port 8770. User units start at boot, restart after a crash and keep logs, without root.</p>
-<p>There are two modes, and one script, <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/pi/stack_mode.sh">server/pi/stack_mode.sh</a>, switches between them. The live mode is "one": one fine-tuned 1.2B model writes the action and the reply. The old "2model" mode has a 350M action model and a 1.2B chat model. It has its own copy of the server code, so a rollback is one command that we already tested.</p>
+<p>There are two modes, and one script, <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/server/deploy/stack_mode.sh">server/deploy/stack_mode.sh</a>, switches between them. The live mode is "one": one fine-tuned 1.2B model writes the action and the reply. The old "2model" mode has a 350M action model and a 1.2B chat model. It has its own copy of the server code, so a rollback is one command that we already tested.</p>
 <div class="learn"><span class="label">Learn more</span><ul>
   <li><span class="tag">docs</span><a href="https://docs.python.org/3/library/http.server.html">Python http.server</a></li>
   <li><span class="tag">wiki</span><a href="https://wiki.archlinux.org/title/Systemd/User">systemd user units</a></li>
@@ -700,18 +700,18 @@ Good training data is hard to write by hand. So a large teacher model writes it,
 </ul></div>
 
 <h3 id="ft-stt">Speech to text (Moonshine)</h3>
-<p>The scripts are in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/speech">voice/speech/</a>. They use the Python environment in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">voice/teacher/</a>, which uv manages.</p>
+<p>The scripts are in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/speech">train/stt/</a>. They use the Python environment in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">train/</a>, which uv manages.</p>
 <h4>A first fine-tune</h4>
-<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/speech/make_corpus.py">make_corpus.py</a> builds the training set. It has family clips with 20 changed copies each, Hindi speech from the FLEURS dataset with Latin text, and synthetic commands. Then <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/speech/train_moonshine.py">train_moonshine.py</a> trains. One speaker's clips stay out of training, so their score stays honest.</p>
-<pre><code>cd voice/teacher
-uv run ../speech/train_moonshine.py --model UsefulSensors/moonshine-base --out moon-base
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/stt/make_corpus.py">make_corpus.py</a> builds the training set. It has family clips with 20 changed copies each, Hindi speech from the FLEURS dataset with Latin text, and synthetic commands. Then <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/stt/train_moonshine.py">train_moonshine.py</a> trains. One speaker's clips stay out of training, so their score stays honest.</p>
+<pre><code>cd train
+uv run stt/train_moonshine.py --model UsefulSensors/moonshine-base --out moon-base
 <span class="c"># score it on the held-out sets</span>
 uv run eval_voice.py --stt moonshine:moon-base</code></pre>
 <div class="callout story"><span class="label">Two bugs in the first runs</span>
 The first fine-tunes were worse than the base model. The labels had no end token, so the model never learned to stop. And the library moved the labels one step for the decoder, then the loss moved them again, so the model learned to skip a token. Fixing the two bugs took WER for one speaker from 63.7% to 40.0%. If fine-tuning makes a model worse, check the data first.
 </div>
 <h4>The nightly loop</h4>
-<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/speech/loop_stt.py">loop_stt.py</a> runs each night. It does these steps:</p>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/stt/loop_stt.py">loop_stt.py</a> runs each night. It does these steps:</p>
 <ol>
   <li>It copies the turn log from the Pi.</li>
   <li>It keeps only real use and removes every clip that is in a test set.</li>
@@ -721,24 +721,24 @@ The first fine-tunes were worse than the base model. The labels had no end token
   <li>The gate: real WER and names must be no worse, real WER lower or exact matches higher, and Hinglish WER at most 1 point worse.</li>
   <li>If the model passes, it exports ONNX, copies the model to the Pi and restarts the server after 10 quiet minutes. The old model stays on the Pi.</li>
 </ol>
-<pre><code>cd voice/teacher
-uv run --with onnxscript --with onnx --with onnxruntime ../speech/loop_stt.py --min-new 20 --no-deploy</code></pre>
+<pre><code>cd train
+uv run --with onnxscript --with onnx --with onnxruntime stt/loop_stt.py --min-new 20 --no-deploy</code></pre>
 <p>Use <code>--no-deploy</code> to train and score without changing the Pi.</p>
 
 <h3 id="ft-brain">The brain: one model for actions and replies</h3>
-<p>The scripts are in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">voice/teacher/</a> and <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/tools">tools/</a>. The GPU runs one job at a time, so stop the teacher before you train.</p>
+<p>The scripts are in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">train/</a> and <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/tools">tools/</a>. The GPU runs one job at a time, so stop the teacher before you train.</p>
 <h4>1. Start the teacher</h4>
 <p>The teacher is Qwen3.6-35B-A3B in GGUF format on llama.cpp. It has 35B weights, but only about 3B work on each token, so it is fast on one GPU. <code>-np 32</code> runs 32 conversations at the same time.</p>
 <pre><code>llama-server -m ~/models/Qwen3.6-35B-A3B-UD-Q4_K_XL.gguf --alias teacher --port 8800 \
   -ngl 99 -np 32 -c 196608 --jinja -fa on</code></pre>
 <h4>2. Write and check evenings</h4>
-<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/teacher/make_evenings.py">make_evenings.py</a> makes a script for each evening: small talk, a suggestion and "play it", commands, memory questions, rude lines and traps such as "is the TV off?". The script sets the correct action for each turn. The teacher writes the user lines and the character replies. Code checks each evening against the script. About two thirds pass, and the script drops the rest.</p>
-<pre><code>cd voice/teacher
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/brain/make_evenings.py">make_evenings.py</a> makes a script for each evening: small talk, a suggestion and "play it", commands, memory questions, rude lines and traps such as "is the TV off?". The script sets the correct action for each turn. The teacher writes the user lines and the character replies. Code checks each evening against the script. About two thirds pass, and the script drops the rest.</p>
+<pre><code>cd train
 uv run make_evenings.py --n 6000 --workers 32
 <span class="c"># evenings aimed at known mistakes: messy "play it", pick one of three suggestions</span>
 uv run make_evenings.py --focus --start 30000 --n 500 --workers 32</code></pre>
 <h4>3. Add noisy speech</h4>
-<p>The live model reads speech-to-text output, which is often wrong. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/teacher/noisy_turns.py">noisy_turns.py</a> speaks 28% of the user lines with Chatterbox, in voices cloned from family clips. It adds room noise at 10 to 25 dB SNR and cuts the sound to 100 Hz to 6 kHz, like the TV microphone. The live Moonshine model writes what it hears. The student then learns from what Moonshine heard, with the correct action as the target.</p>
+<p>The live model reads speech-to-text output, which is often wrong. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/brain/noisy_turns.py">noisy_turns.py</a> speaks 28% of the user lines with Chatterbox, in voices cloned from family clips. It adds room noise at 10 to 25 dB SNR and cuts the sound to 100 Hz to 6 kHz, like the TV microphone. The live Moonshine model writes what it hears. The student then learns from what Moonshine heard, with the correct action as the target.</p>
 <pre><code>uv run noisy_turns.py --in evenings-focus-1220.jsonl --out evenings-focus-1220-noisy.jsonl --frac 0.28</code></pre>
 <table>
   <thead><tr><th>Teacher wrote</th><th>Moonshine heard (model input)</th><th>Correct answer</th></tr></thead>
@@ -750,8 +750,8 @@ uv run make_evenings.py --focus --start 30000 --n 500 --workers 32</code></pre>
   </tbody>
 </table>
 <h4>4. Train the student</h4>
-<p>Stop the teacher first. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/teacher/train_onebrain.py">train_onebrain.py</a> turns each evening into one chat. It adds chains of 3 to 8 short labelled commands as extra chats, so the model stays sharp on plain commands. It trains LoRA on all linear layers with loss only on the assistant turns. Then it merges the weights and writes GGUF files. Each run needs a new name, and the script refuses to overwrite an old model.</p>
-<pre><code>cd voice/teacher
+<p>Stop the teacher first. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/brain/train_onebrain.py">train_onebrain.py</a> turns each evening into one chat. It adds chains of 3 to 8 short labelled commands as extra chats, so the model stays sharp on plain commands. It trains LoRA on all linear layers with loss only on the assistant turns. Then it merges the weights and writes GGUF files. Each run needs a new name, and the script refuses to overwrite an old model.</p>
+<pre><code>cd train
 python train_onebrain.py --model ~/models/LFM2.5-1.2B-Instruct --out one12g
 <span class="c"># writes data/brain/models/one12g/ and one12g-{BF16,Q8_0,Q4_0}.gguf</span></code></pre>
 <p>We ran it in a Python environment with PyTorch, Transformers and PEFT. The defaults are rank 64, learning rate 0.0001, 2 epochs and 65,536 tokens per step.</p>
@@ -760,10 +760,10 @@ python train_onebrain.py --model ~/models/LFM2.5-1.2B-Instruct --out one12g
 <pre><code>scp data/brain/models/one12g-Q4_0.gguf &lt;pi-address&gt;:~/homelab/tv-voice-edge/models/brain/
 ssh &lt;pi-address&gt; 'cd ~/homelab/tv-voice-edge &amp;&amp; SINGLE=1 ONE=1 CHAT_MODEL=models/brain/one12g-Q4_0.gguf ./bench_stack.sh start'
 
-python3 tools/tvbench.py --edge http://&lt;pi-address&gt;:8766 --name one12g
-python3 tools/tvjudge.py data/bench/one12g.json          <span class="c"># needs the teacher running</span>
-python3 tools/replay.py --edge http://&lt;pi-address&gt;:8766 --name one12g</code></pre>
-<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/tvbench.py">tvbench.py</a> runs memory evenings, typed commands, spoken commands, noisy live clips, rude lines and TV-off traps, and it measures latency. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/replay.py">replay.py</a> plays whole real evenings from their recordings and shows the old and new action for each turn.</p>
+python3 bench/tvbench.py --edge http://&lt;pi-address&gt;:8766 --name one12g
+python3 bench/tvjudge.py data/bench/one12g.json          <span class="c"># needs the teacher running</span>
+python3 bench/replay.py --edge http://&lt;pi-address&gt;:8766 --name one12g</code></pre>
+<p><a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/bench/tvbench.py">tvbench.py</a> runs memory evenings, typed commands, spoken commands, noisy live clips, rude lines and TV-off traps, and it measures latency. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/bench/replay.py">replay.py</a> plays whole real evenings from their recordings and shows the old and new action for each turn.</p>
 <h4>6. Deploy with a rollback</h4>
 <p>If the model passes the gate, point the live mode at it and switch. The other mode stays ready as the rollback.</p>
 <pre><code>ssh &lt;pi-address&gt; 'cd ~/homelab/tv-voice-edge &amp;&amp; ./stack_mode.sh one'
@@ -771,29 +771,29 @@ python3 tools/replay.py --edge http://&lt;pi-address&gt;:8766 --name one12g</cod
 <p>After a deploy, commit the deployed code and tag the commit, so the rollback point is in git.</p>
 
 <h3 id="ft-voices">Character voices</h3>
-<p>The voice code is in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/pipeline">pipeline/</a>, <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">voice/teacher/</a> and <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/piper">voice/piper/</a>. The repository has no audio, datasets or voice models. Use only recordings that you have the rights to use.</p>
+<p>The voice code is in <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/pipeline">train/dataset/</a>, <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/teacher">train/</a> and <a class="f" href="https://github.com/prdpx7/talking-bad/tree/master/voice/piper">train/voice/</a>. The repository has no audio, datasets or voice models. Use only recordings that you have the rights to use.</p>
 <h4>1. Build a dataset from episodes</h4>
-<pre><code>cp pipeline/characters.example.toml data/characters.toml     <span class="c"># a few lines that only each character says</span>
-pipeline/run.sh extract_dialogue.py /path/to/show/*s03e*.mkv  <span class="c"># remove music, transcribe with word times</span>
-pipeline/run.sh label_speakers.py --dry-run                   <span class="c"># see dataset sizes for several settings</span>
-pipeline/run.sh label_speakers.py --sim 0.5 --margin 0.08
-pipeline/run.sh score_style.py                                <span class="c"># energy, pitch, phone-like sound</span></code></pre>
+<pre><code>cp train/dataset/characters.example.toml data/characters.toml     <span class="c"># a few lines that only each character says</span>
+train/dataset/run.sh extract_dialogue.py /path/to/show/*s03e*.mkv  <span class="c"># remove music, transcribe with word times</span>
+train/dataset/run.sh label_speakers.py --dry-run                   <span class="c"># see dataset sizes for several settings</span>
+train/dataset/run.sh label_speakers.py --sim 0.5 --margin 0.08
+train/dataset/run.sh score_style.py                                <span class="c"># energy, pitch, phone-like sound</span></code></pre>
 <p><code>extract_dialogue.py</code> removes music with a BS-RoFormer model and transcribes with Whisper large-v3. <code>label_speakers.py</code> gives each utterance a voice embedding with ECAPA-TDNN. It starts each character from its anchor lines. Then it adds utterances that are close to that character and clearly far from the others, and repeats. Listen to the review clips before you train.</p>
 <h4>2. Train the teacher voice</h4>
-<pre><code>cd voice/teacher
+<pre><code>cd train
 uv run finetune.py setup
 uv run finetune.py train walter --epochs 10
 uv run pick_reference.py walter --style calm
 uv run evaluate.py walter --tuned --samples 3</code></pre>
 <p>Chatterbox copies the voice of a reference clip of about 10 seconds, so the reference matters most. The LoRA, with rank 32, changes rhythm and pronunciation. 20 epochs were not better than 10 and raised the WER.</p>
 <h4>3. Train the Piper voice for the Pi</h4>
-<p>The teacher speaks thousands of sentences in the character's voice. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/voice/piper/train_voice.sh">train_voice.sh</a> fine-tunes Piper on those sentences, starting from the public "lessac medium" voice, and exports ONNX.</p>
-<pre><code>cd voice/teacher && uv run make_piper_set.py --persona walter --n 1200
-cd voice/teacher && uv run ../piper/clean_set.py walter --max-cer 0.1   <span class="c"># drop lines the teacher said wrong</span>
-voice/piper/train_voice.sh walter 600
-cd voice/teacher && uv run ../piper/judge_voice.py walter data/piper/walter/walter.onnx</code></pre>
+<p>The teacher speaks thousands of sentences in the character's voice. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/train/voice/train_voice.sh">train_voice.sh</a> fine-tunes Piper on those sentences, starting from the public "lessac medium" voice, and exports ONNX.</p>
+<pre><code>cd train && uv run voice/make_piper_set.py --persona walter --n 1200
+cd train && uv run voice/clean_set.py walter --max-cer 0.1   <span class="c"># drop lines the teacher said wrong</span>
+train/voice/train_voice.sh walter 600
+cd train && uv run voice/judge_voice.py walter data/piper/walter/walter.onnx</code></pre>
 <h4>4. Record fixed lines and approve them by ear</h4>
-<pre><code>cd voice/teacher && uv run render_lines.py --verify
+<pre><code>cd train && uv run voice/render_lines.py --verify
 python3 tools/listen_server.py --host 0.0.0.0 --port 8791</code></pre>
 <p><code>render_lines.py --verify</code> records each fixed line, checks it with Whisper and tries again up to five times. <a class="f" href="https://github.com/prdpx7/talking-bad/blob/master/tools/listen_server.py">listen_server.py</a> serves a page where you listen and approve. Only approved lines go to the Pi.</p>
 

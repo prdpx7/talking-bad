@@ -42,11 +42,11 @@ Household clips are weighted up. Data stays local; no recordings are published.
 
 ## Code
 
-- `voice/speech/make_corpus.py`: household clips (20 augmented copies each), FLEURS Hindi with
+- `train/stt/make_corpus.py`: household clips (20 augmented copies each), FLEURS Hindi with
   romanized text, Chatterbox multilingual commands in 40 reference voices; remote-mic augmentation.
-- `voice/speech/parler/parler_voices.py`: Indic Parler-TTS voices (separate environment).
-- `voice/speech/train_moonshine.py`, `train_whisper.py`: fine-tunes, household recording held out.
-- `voice/speech/bench_stt.py` and `voice/teacher/eval_voice.py`: pluggable speech methods
+- `train/stt/parler/parler_voices.py`: Indic Parler-TTS voices (separate environment).
+- `train/stt/train_moonshine.py`, `train_whisper.py`: fine-tunes, household recording held out.
+- `train/stt/bench_stt.py` and `train/voice/eval_voice.py`: pluggable speech methods
   (whisper variants, moonshine, llama-server audio models), word error rate and action accuracy.
 
 ## Status
@@ -70,4 +70,4 @@ Word error rate, held-out speakers (corpus of 4860 clips, first speaker's record
 | Moonshine tiny, fine-tuned | 54.1% | 33.3% |
 | Whisper large-v3-turbo + prompt | 36.3% | 27.8% |
 
-Export for CPU: `voice/speech/export_moonshine.py` (encoder without the mask, decoder without KV cache).
+Export for CPU: `train/stt/export_moonshine.py` (encoder without the mask, decoder without KV cache).

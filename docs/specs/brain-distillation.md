@@ -14,7 +14,7 @@ no few-shot examples, which keeps the prompt short.
 
 ## Data
 
-`voice/teacher/distill_brain.py` builds rows:
+`train/brain/distill_brain.py` builds rows:
 
 - Templates with known answers ("gold"): apps, titles, numbers, Hindi and English verbs, home
   devices, the computer group. The teacher (Qwen3.5-4B) only writes `say`; when its action

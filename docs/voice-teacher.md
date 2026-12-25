@@ -3,7 +3,7 @@
 The teacher is the best-quality voice model. It runs only on the GPU, to create character
 speech for training the small model that runs on the Pi, and to pre-render fixed replies.
 
-Model: Chatterbox (Resemble AI). Code: `voice/teacher/`, its own uv project.
+Model: Chatterbox (Resemble AI). Code: `train/`, its own uv project.
 
 ## Environment
 
@@ -15,18 +15,18 @@ Model: Chatterbox (Resemble AI). Code: `voice/teacher/`, its own uv project.
 - `setuptools<81`: Chatterbox's watermarker (resemble-perth) imports `pkg_resources`.
   Keep the watermarker on: every output is marked as synthetic.
 
-The dataset pipeline (`pipeline/`) stays on CUDA 12.8 because faster-whisper's engine,
+The dataset pipeline (`train/dataset/`) stays on CUDA 12.8 because faster-whisper's engine,
 CTranslate2 4.9, loads `libcublas.so.12` and has no CUDA 13 build.
 
 ## Scripts
 
 | Command | What it does |
 |---|---|
-| `uv run clone_test.py [CHAR ...]` | Zero-shot cloning with the multilingual model at two emotion settings |
-| `uv run finetune.py setup` | Clone the fine-tuning toolkit at a pinned commit, download the English base model to `models/chatterbox-base/` |
-| `uv run finetune.py train CHAR [--epochs N]` | LoRA fine-tune on `data/datasets/CHAR/` (telephone clips left out) |
-| `uv run pick_reference.py CHAR [--style excited\|calm]` | Try 10 candidate reference clip sets, keep the one whose output scores best |
-| `uv run evaluate.py CHAR [--tuned \| --adapter DIR] [--style S] [--samples N] [--label L]` | Speak the style's test sentences N times each (default 3); score voice similarity and word error rate |
+| `cd train && uv run voice/clone_test.py [CHAR ...]` | Zero-shot cloning with the multilingual model at two emotion settings |
+| `cd train && uv run voice/finetune.py setup` | Clone the fine-tuning toolkit at a pinned commit, download the English base model to `models/chatterbox-base/` |
+| `cd train && uv run voice/finetune.py train CHAR [--epochs N]` | LoRA fine-tune on `data/datasets/CHAR/` (telephone clips left out) |
+| `cd train && uv run voice/pick_reference.py CHAR [--style excited\|calm]` | Try 10 candidate reference clip sets, keep the one whose output scores best |
+| `cd train && uv run voice/evaluate.py CHAR [--tuned \| --adapter DIR] [--style S] [--samples N] [--label L]` | Speak the style's test sentences N times each (default 3); score voice similarity and word error rate |
 
 ## Styles and references
 
@@ -46,7 +46,7 @@ override both. Test sentences can be set per character in `characters.toml`
 (`excited_sentences`, `calm_sentences`). Profanity is kept: the voice should sound real.
 
 Fine-tuning uses [gokhaneraslan/chatterbox-finetuning](https://github.com/gokhaneraslan/chatterbox-finetuning)
-(Apache-2.0), commit `2a6aba3`, unmodified, cloned to `voice/teacher/third_party/` (not tracked).
+(Apache-2.0), commit `2a6aba3`, unmodified, cloned to `train/voice/third_party/` (not tracked).
 It trains LoRA adapters (r=32) on T3, the part that turns text into speech tokens: rhythm,
 pacing, pronunciation. S3Gen, the decoder that makes the sound, stays frozen; the voice
 timbre comes from the reference clip.

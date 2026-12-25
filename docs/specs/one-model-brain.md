@@ -81,7 +81,7 @@ Also measured: Q4_K_M reads prompts at half the speed of Q4_0 on the Pi; the Kle
 standard build for Q4_0; the CPU governor makes no difference. The teacher runs about 4x faster as NVFP4 on vLLM
 than as GGUF on llama.cpp, but vLLM 0.25.1 crashed twice under load (CUDA illegal memory access).
 
-## Benchmark (`tools/tvbench.py`)
+## Benchmark (`bench/tvbench.py`)
 
 Every candidate runs on the Pi through the same harness:
 

@@ -3,6 +3,9 @@
 This guide sets up the voice server, its models, the TV app and the telemetry page. The server runs on a
 Raspberry Pi 5 or on any Linux computer. To train your own models, see `docs/training.md`.
 
+To try it first, the README's quick start runs everything from the checkout with `scripts/serve.sh`.
+This guide sets up a server that starts on boot with systemd user units.
+
 Each step ends with a check. Do not go on until the check passes.
 
 ## What you need
@@ -17,7 +20,7 @@ Each step ends with a check. Do not go on until the check passes.
 
 ## 1. Get the code onto the server
 
-The unit files in `server/pi/` expect the stack folder `~/homelab/tv-voice-edge`. Use that folder, or
+The unit files in `server/deploy/` expect the stack folder `~/homelab/tv-voice-edge`. Use that folder, or
 change the paths in the unit files.
 
 ```sh
@@ -48,18 +51,26 @@ Check: `llama.cpp/build/bin/llama-server --version` prints a version.
 
 ## 3. Models
 
-The repository has no models. Put these files in the stack folder:
+The repository has no model files. `scripts/download.sh` gets them from Hugging Face. It needs the
+Hugging Face CLI: `uv tool install huggingface_hub`.
 
-| File or folder | What it is | Where to get it |
+```sh
+cd ~/talking-bad && scripts/download.sh            # writes models/ and voices/ in the checkout
+cp -r models voices ~/homelab/tv-voice-edge/
+```
+
+| File or folder | What it is | Source |
 |---|---|---|
-| `models/brain/<name>.gguf` | The brain. One small LLM writes the action and the character's reply. | Train it. See "Brain" in `docs/training.md`. A stock instruct model does not know the action format. |
-| `models/moon-live/` | Speech-to-text. Moonshine exported to ONNX: `encoder.onnx`, `decoder.onnx` and `tokenizer.json`. | Train it, or export the stock model. See "Speech-to-text" in `docs/training.md`. |
-| `models/vad/silero_vad.onnx` | The speech check. It tells whether a clip has speech. | `curl -L -o models/vad/silero_vad.onnx https://github.com/snakers4/silero-vad/raw/master/src/silero_vad/data/silero_vad.onnx` |
-| `voices/<persona>.onnx` and `.onnx.json` | The character voices, made with Piper. | Train them. See "Character voices" in `docs/training.md`. Or use the stock Piper voice `en_US-lessac-medium` from `huggingface.co/rhasspy/piper-voices`. |
-| `voice-cache/` | Optional. Fixed lines such as "YouTube, coming up.", rendered ahead of time in the character voices. | Run `voice/teacher/render_lines.py` on the GPU computer, then copy `data/voice-cache/` here. |
+| `models/brain/talking-bad-brain-1.2b-q4_0.gguf` | The brain. One small LLM writes the action and the character's reply. | `prdpx7/talking-bad-brain-lfm2.5-1.2b-gguf`. Or train your own: "Brain" in `docs/training.md`. |
+| `models/moon-live/` | Speech-to-text: Moonshine in ONNX (`encoder.onnx`, `decoder.onnx`, `tokenizer.json`). | `prdpx7/talking-bad-stt-moonshine-base-onnx`, stock Moonshine base. Fine-tune it on your turns: `docs/improve.md`. |
+| `models/vad/silero_vad.onnx` | The speech check. It tells whether a clip has speech. | Silero VAD v6.2.1 from GitHub. |
+| `voices/<persona>.onnx` and `.onnx.json` | The character voices, made with Piper. | Stock `en_US-lessac-medium` from `rhasspy/piper-voices`, copied for Max and Ada. Train your own: "Character voices" in `docs/training.md`. |
+| `voice-cache/` | Optional. Fixed lines such as "YouTube, coming up.", rendered ahead of time in the character voices. | `train/voice/render_lines.py` on the GPU computer, then copy `data/voice-cache/` here. |
 
-We have only run the stack with our own fine-tuned brain and speech-to-text model. A setup with stock
-models only is not tested.
+`BRAIN_REV` and `STT_REV` pick another release (Hugging Face tags `v1`, `v2`, ...).
+`BRAIN_FILE=talking-bad-brain-1.2b-q8_0.gguf` gets the larger brain.
+
+Check: `scripts/serve.sh check` prints `all models present`.
 
 ## 4. Characters and the server units
 
@@ -78,9 +89,9 @@ Edit these fields in `personas.toml`:
 Install the unit files and select the one-model mode:
 
 ```sh
-cp app/pi/tv-edge.service app/pi/tv-chat.service app/pi/tv-telemetry.service ~/.config/systemd/user/
-cp app/pi/stack_mode.sh app/pi/mode-one.env app/pi/mode-2model.env .
-sed -i 's|one12g-Q4_0.gguf|<your brain file>.gguf|' mode-one.env    # the brain file from step 3
+cp app/deploy/tv-edge.service app/deploy/tv-chat.service app/deploy/tv-telemetry.service ~/.config/systemd/user/
+cp app/deploy/stack_mode.sh app/deploy/mode-one.env app/deploy/mode-2model.env .
+sed -i 's|one12g-Q4_0.gguf|talking-bad-brain-1.2b-q4_0.gguf|' mode-one.env    # the brain file from step 3
 mv app app-one-1220                            # stack_mode.sh links "app" to this folder
 loginctl enable-linger "$USER"                 # keeps user units running when nobody is logged in
 systemctl --user daemon-reload
@@ -88,7 +99,7 @@ systemctl --user enable tv-chat tv-edge tv-telemetry
 ./stack_mode.sh one                            # links app and mode.env, then starts the units
 ```
 
-`./stack_mode.sh status` shows the mode. `server/pi/README.md` explains the two modes.
+`./stack_mode.sh status` shows the mode. `server/deploy/README.md` explains the two modes.
 
 Check:
 
@@ -113,7 +124,7 @@ Set these in the `Environment=` line of `tv-edge.service`, or in `mode.env`:
 | `WHISPER_URL` | `http://127.0.0.1:8181` | The whisper.cpp server. Used only when `MOONSHINE` is unset. |
 | `VAD` | unset | The Silero VAD model. When unset, the speech check is off. |
 | `ONEBRAIN_URL` | unset | The llama-server that runs the brain. The live mode sets it. |
-| `CHAT_URL`, `LLM_URL` | unset | The older two-model mode. See `server/pi/README.md`. |
+| `CHAT_URL`, `LLM_URL` | unset | The older two-model mode. See `server/deploy/README.md`. |
 | `STATEFUL_RULES` | 1 | Server-side follow-up corrections. The one-model mode sets 0. |
 | `WEB_ANSWER` | unset | `snippet` answers web questions from the top search result. |
 | `EARLY_STT` | 0 | Seconds of quiet after speech before speech-to-text starts early. The live server uses 0.3. |
@@ -147,6 +158,11 @@ On Sony TVs, the assistant can also change brightness and picture mode and turn 
 
 Check: press the mic button on the remote and say "<character name>, open YouTube". A small pill shows on
 screen, the character answers, and YouTube opens. The turn also shows on the telemetry page.
+
+The app also has a screen in the TV's apps row. Open Talking Bad there to choose what the mic button
+opens, Talking Bad or Google Assistant, with the arrows and OK.
+
+![The Talking Bad app screen on the TV](images/tv-app.png)
 
 To give the button back to Google Assistant, run `tools/tv-assistant.sh restore`.
 

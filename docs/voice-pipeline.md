@@ -7,13 +7,13 @@ Needs an NVIDIA GPU (tested on an RTX 5090, 32 GB), `ffmpeg` and `uv`.
 
 ## Steps
 
-All commands run from the repo root. `pipeline/run.sh` creates the Python environment on
+All commands run from the repo root. `train/dataset/run.sh` creates the Python environment on
 first use and sets the library path for the CUDA 12 libraries that faster-whisper needs.
 
 ### 0. Characters
 
 ```sh
-cp pipeline/characters.example.toml data/characters.toml
+cp train/dataset/characters.example.toml data/characters.toml
 ```
 
 For each character, give a few regular expressions for lines only that character says
@@ -23,7 +23,7 @@ enough; the voice matching finds the rest.
 ### 1. Extract dialogue and transcripts
 
 ```sh
-pipeline/run.sh extract_dialogue.py /path/to/show/*s03e*.mkv
+train/dataset/run.sh extract_dialogue.py /path/to/show/*s03e*.mkv
 ```
 
 Per episode, in `data/work/<sNNeNN>/`:
@@ -37,8 +37,8 @@ uses the whole GPU, and two processes are not faster.
 ### 2. Label speakers
 
 ```sh
-pipeline/run.sh label_speakers.py --dry-run         # expected sizes for several settings
-pipeline/run.sh label_speakers.py --sim 0.5 --margin 0.08
+train/dataset/run.sh label_speakers.py --dry-run         # expected sizes for several settings
+train/dataset/run.sh label_speakers.py --sim 0.5 --margin 0.08
 ```
 
 1. Utterances: Whisper segments split where words are more than 0.5 s apart.
@@ -70,7 +70,7 @@ speaker pull the search toward that sound.
 ### 3. Score style
 
 ```sh
-pipeline/run.sh score_style.py
+train/dataset/run.sh score_style.py
 ```
 
 For every clip: words per second, pitch movement (semitones), loudness, high-frequency

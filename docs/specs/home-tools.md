@@ -6,7 +6,7 @@ The assistant controls more than the TV, and new devices can be added without a 
 
 ## Design
 
-`TOOLS` in `voice/teacher/live_server.py` maps a group name to its actions and one prompt
+`TOOLS` in `train/voice/live_server.py` maps a group name to its actions and one prompt
 line. The prompt lists the enabled groups (config `tools`, default the TV groups). The JSON
 schema allows only their actions plus `chat`. The brain is trained on random tool lists, so it
 reads the list instead of memorizing it.

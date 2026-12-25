@@ -19,7 +19,7 @@ The earlier 500 MB on-device budget (below) is kept as a reference for smaller s
 
 | Part | Target | Size | How |
 |---|---|---|---|
-| Speech-to-text | Whisper base or small, fine-tuned on Hinglish commands | 80-250 MB (int8) | `voice/speech/train_whisper.py --model openai/whisper-base` (or small) on the speech corpus |
+| Speech-to-text | Whisper base or small, fine-tuned on Hinglish commands | 80-250 MB (int8) | `train/stt/train_whisper.py --model openai/whisper-base` (or small) on the speech corpus |
 | Brain | 135M-360M model, fine-tuned | 90-230 MB (Q4/Q8) | `train_brain.py --full` on the brain data; pick the smallest that scores at least 90% |
 | Voices | One multi-speaker Piper (VITS) model, one speaker per character | 60-80 MB | Train on the character voice datasets; Chatterbox is the teacher for extra lines |
 | Server logic | Rules, slot checks, tools, persona lines | under 5 MB | Python today; port to the app or a small binary later |
@@ -40,9 +40,9 @@ are enough when:
 
 ## Measure
 
-- Brain: `voice/teacher/bench_brain.py --quants bf16,Q8_0,Q4_K_M --cpu 4` (gold accuracy, household
+- Brain: `train/brain/bench_brain.py --quants bf16,Q8_0,Q4_K_M --cpu 4` (gold accuracy, household
   voice accuracy, GPU and CPU time per turn, size).
-- Speech: `voice/speech/bench_stt.py` (word error rate and exact matches on household recordings).
+- Speech: `train/stt/bench_stt.py` (word error rate and exact matches on household recordings).
 - End to end: household recordings through the full small stack.
 
 ## Pi runtime
